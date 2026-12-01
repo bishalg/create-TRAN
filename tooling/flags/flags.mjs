@@ -3,8 +3,10 @@
  * Feature flag checks (spec 029 REQ-CFG-009, REQ-CFG-010).
  *
  * 1. Stale flags: fails when a flag is past its expiry date (REQ-CFG-009).
- * 2. Unused flags: fails when no client source reads a declared flag through its generated accessor
- *    (REQ-CFG-009). Tests, comments and generated code do not count, nor does spelling the id.
+ * 2. Unused flags: fails when no client feature reads a declared flag through its generated, typed
+ *    accessor (REQ-CFG-009). Tests, comments, generated code and the remote config store itself
+ *    (the wrapper that calls the generated reader) do not count, nor does spelling the id: a flag
+ *    is read when a screen or view model reads it from the store.
  * 3. Unknown flags: fails when a rule file (`{ "flags": { "<id>": [rules] } }`, the shape the API's
  *    `ConfigSource` reads) names a flag that is not declared (REQ-CFG-009).
  * 4. Safe names: fails on a flag whose name looks like a secret (REQ-CFG-010).
@@ -92,22 +94,38 @@ function isAppSource(file, rootDir) {
 const withoutComments = (source) =>
   source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 
-/** The generated accessor of `flag` as it is read in each language. */
-function accessorPattern(flag, file) {
+/**
+ * The generated, typed accessor of `flag`: a property of the catalogue the store hands out
+ * (`store.flags.notifyMe`, `config.flags.notifyMe`) or of the generated `FLAGS` / `Flags` objects.
+ * `notifyMeId` or `notifyMeButton` are other names, not reads.
+ */
+function accessorPattern(flag) {
   const camel = flag.id.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
-  // TypeScript: a property of the generated `FLAGS` or of the `FlagsCatalogue` it reads into.
-  if (/\.tsx?$/.test(file)) return new RegExp(`\\.${camel}\\b`);
-  return new RegExp(`\\bFlags\\.${camel}\\(`);
+  return new RegExp(`\\.${camel}\\b(?!\\s*=[^=])`);
 }
 
-/** Whether a client reads `flag` through its generated accessor outside tests and generated code. */
+/**
+ * The store wrapper: the file that turns stored values into the typed catalogue by calling the
+ * generated reader (`readFlags`, `Flags.read`), or is named for the store. Its own use of a flag
+ * proves nothing about a feature reading it (REQ-CFG-009).
+ */
+export function isStoreWrapper(file, code) {
+  return (
+    /(^|[\\/])(RemoteConfigStore\.(swift|kt)|remote-config\.ts)$/.test(file) ||
+    /\breadFlags\b|\bFlags\.read\(/.test(code)
+  );
+}
+
+/** Whether a client feature reads `flag` through its typed accessor (see the module comment). */
 export function checkFlagUsage(flag, rootDir) {
   for (const dir of CLIENT_DIRS) {
     const files = findFiles(join(rootDir, dir), (file) => isAppSource(file, rootDir));
     for (const file of files) {
       const content = readFileSync(file, 'utf8');
       if (content.slice(0, 400).includes('@generated')) continue;
-      if (accessorPattern(flag, file).test(withoutComments(content))) return true;
+      const code = withoutComments(content);
+      if (isStoreWrapper(file, code)) continue;
+      if (accessorPattern(flag).test(code)) return true;
     }
   }
   return false;

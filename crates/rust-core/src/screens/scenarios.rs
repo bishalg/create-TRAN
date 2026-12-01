@@ -5,6 +5,7 @@
 //! `type` replaces a field's content. Ids are the catalogue's; a journey may cross screens (sign out
 //! ends on role selection), so the steps may name any screen's elements.
 
+use crate::flags::FLAG_NOTIFY_ME;
 use crate::permissions::{PermissionId, PermissionStatus};
 
 use super::model::{
@@ -14,6 +15,19 @@ use super::model::{
 };
 
 const VOTER: Given = Given::Session(SessionKind::CitizenVoter);
+/// Push staged as available with the permission not yet asked (docs/PUSH.md).
+const PUSH_AVAILABLE: Given = Given::Permission {
+    id: PermissionId::Notifications,
+    status: PermissionStatus::NotDetermined,
+};
+const NOTIFY_ON: Given = Given::Flag {
+    id: FLAG_NOTIFY_ME,
+    value: true,
+};
+const NOTIFY_OFF: Given = Given::Flag {
+    id: FLAG_NOTIFY_ME,
+    value: false,
+};
 const CHECK: When = Tap("check-button");
 const MEETS: &str = "eligibility.result.reasonMeets";
 const BELOW: &str = "eligibility.result.reasonBelow";
@@ -132,16 +146,6 @@ pub const ELIGIBILITY: &[Scenario] = &[
         &[VOTER],
         &[age!("17"), country!("US"), CHECK],
         &[verdict!(BELOW, "17", "18", "US")],
-    ),
-    Scenario::new(
-        "The reminder stays hidden until it is switched on",
-        &["REQ-CFG-007"],
-        &[VOTER],
-        &[age!("17"), country!("US"), CHECK],
-        &[
-            verdict!(BELOW, "17", "18", "US"),
-            Missing("notify-me-button"),
-        ],
     ),
     Scenario::new(
         "A 16 year old in Brazil is eligible",
@@ -349,17 +353,34 @@ pub const ELIGIBILITY: &[Scenario] = &[
     // `permission` given naming `notifications` is also what makes the debug apps stage push as
     // available, with a fake gateway that never reaches APNs or FCM; without it push is
     // unavailable and the control is absent. A 17-year-old in the US is "not yet eligible", so the
-    // control appears beside the verdict; neither scenario reaches a system prompt.
+    // control can appear beside the verdict; no scenario reaches a system prompt.
+    // Decision (REQ-CFG-007): `notify_me` ships dark, so every scenario that shows the control
+    // switches the flag on, and the two below differ only by the flag: push available, the verdict
+    // "not yet eligible", and the control present only while the flag is on.
+    Scenario::new(
+        "The reminder stays hidden until it is switched on",
+        &["REQ-CFG-007"],
+        &[VOTER, PUSH_AVAILABLE, NOTIFY_OFF],
+        &[age!("17"), country!("US"), CHECK],
+        &[
+            verdict!(BELOW, "17", "18", "US"),
+            Missing("notify-me-button"),
+        ],
+    ),
+    Scenario::new(
+        "The reminder shows once it is switched on",
+        &["REQ-CFG-007", "REQ-PSH-008"],
+        &[VOTER, PUSH_AVAILABLE, NOTIFY_ON],
+        &[age!("17"), country!("US"), CHECK],
+        &[
+            verdict!(BELOW, "17", "18", "US"),
+            Exists("notify-me-button"),
+        ],
+    ),
     Scenario::new(
         "Asking to be notified explains first",
         &["REQ-PSH-008", "REQ-PRV-003"],
-        &[
-            VOTER,
-            Given::Permission {
-                id: PermissionId::Notifications,
-                status: PermissionStatus::NotDetermined,
-            },
-        ],
+        &[VOTER, PUSH_AVAILABLE, NOTIFY_ON],
         &[age!("17"), country!("US"), CHECK, Tap("notify-me-button")],
         &[
             Exists("notify-priming-continue"),
@@ -377,6 +398,7 @@ pub const ELIGIBILITY: &[Scenario] = &[
                 id: PermissionId::Notifications,
                 status: PermissionStatus::DeniedPermanently,
             },
+            NOTIFY_ON,
         ],
         &[age!("17"), country!("US"), CHECK, Tap("notify-me-button")],
         &[

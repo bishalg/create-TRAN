@@ -1,47 +1,42 @@
 // Verifies: REQ-CFG-002 REQ-CFG-005 REQ-CFG-006 REQ-CFG-007 REQ-CFG-008 REQ-DB-011 REQ-DB-012
 package com.tran.voting.api
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.tran.voting.generated.Flags
+import com.tran.voting.generated.FlagsCatalogue
 import com.tran.voting.storage.StoredSchema
+import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONException
 import org.json.JSONObject
+import uniffi.tran_uniffi.clientStanding
+import uniffi.tran_uniffi.parseClient
+import uniffi.tran_uniffi.tranDeriveBucket
 import uniffi.tran_uniffi.tranStoredConfigSchema
 
-interface ConfigPreferences {
-    fun getString(key: String): String?
-    fun setString(key: String, value: String)
-
-    /** Deletes [key]; an unreadable cache is removed (REQ-DB-012). */
-    fun remove(key: String)
-}
-
-class MemoryConfigPreferences : ConfigPreferences {
-    private val map = mutableMapOf<String, String>()
-
-    override fun getString(key: String): String? = map[key]
-
-    override fun setString(key: String, value: String) {
-        map[key] = value
-    }
-
-    override fun remove(key: String) {
-        map.remove(key)
-    }
-}
-
 /**
- * Remote configuration client store for Android (spec 029, ADR-0048).
- * Starts with compiled defaults or stored configuration, never blocks, and fetches in the background.
+ * The remote configuration on Android (spec 029, ADR-0048): one per app, made in `MainActivity` with
+ * the app's API client. It starts from the stored answer or the compiled defaults and never blocks
+ * a screen; [refresh] asks the config route in the background at launch and on every return to the
+ * foreground. Features read [flags] only: a `live` flag follows the latest answer at once (Compose
+ * state, so the screen recomposes), any other keeps its launch value for the run. The answer's
+ * thresholds go to [standing], the same place a `426` or `X-Tran-Update` goes (REQ-CFG-008).
  */
 class RemoteConfigStore(
     private val preferences: ConfigPreferences = MemoryConfigPreferences(),
-    private val baseUrl: String? = null
+    private val api: TranApiClient? = null,
+    /** The push store's installation id (REQ-PSH-010); only its bucket leaves the device (REQ-CFG-006). */
+    private val installationId: () -> String? = { null },
+    private val standing: ClientStanding? = api?.standing,
+    /** This app's `X-Tran-Client`, which Rust judges against the thresholds. */
+    private val client: String = TranClientIdentity.header,
 ) {
     private val storageKey = "tran.remote_config"
     private val etagKey = "tran.remote_config_etag"
 
-    private var liveFlags = mutableMapOf<String, Any?>()
-    private var launchFlags = mutableMapOf<String, Any?>()
+    /** The values at launch, for every flag that is not `live`: fixed for the run. */
+    private val launchFlags: Map<String, Any?>
 
     var minimumVersion: String? = null
         private set
@@ -51,6 +46,16 @@ class RemoteConfigStore(
 
     var version: Int = 1
         private set
+
+    /**
+     * Sent as `If-None-Match` only for a record this build uses: one loaded at launch or stored
+     * this run. A newer or unreadable record's `ETag` would turn a fetch into a `304` for a body
+     * this build cannot use (REQ-DB-012).
+     */
+    @Volatile
+    private var etag: String? = null
+
+    private val fetching = AtomicBoolean(false)
 
     init {
         val initial = mutableMapOf<String, Any?>(Flags.NOTIFY_ME_ID to Flags.NOTIFY_ME_DEFAULT)
@@ -62,6 +67,7 @@ class RemoteConfigStore(
                     minimumVersion = stored.minimumVersion
                     recommendedVersion = stored.recommendedVersion
                     stored.version?.let { version = it }
+                    etag = preferences.getString(etagKey)
                 }
                 // Left for the app version that wrote it; its ETag must not turn a fetch into a `304`
                 // for a body this build cannot use (REQ-DB-012).
@@ -72,8 +78,63 @@ class RemoteConfigStore(
                 }
             }
         }
-        liveFlags = HashMap(initial)
         launchFlags = HashMap(initial)
+    }
+
+    /**
+     * Every flag's value, typed (REQ-CFG-005, REQ-CFG-007). Made with its launch value rather than
+     * written after: a write outside any composition would leave a change no recomposer applies.
+     */
+    var flags: FlagsCatalogue by mutableStateOf(Flags.read(launchFlags, launchFlags))
+        private set
+
+    init {
+        judge()
+    }
+
+    /**
+     * Asks the config route once, in the background; a second call while one is in flight returns
+     * `false` at once. A `200` is stored and applied, a `304` keeps what is in use; any failure keeps
+     * the stored configuration, shows nothing and returns `false` (REQ-CFG-005). Nothing is logged:
+     * not a header, not the bucket, not the installation id.
+     */
+    suspend fun refresh(): Boolean {
+        val api = api ?: return false
+        if (!fetching.compareAndSet(false, true)) return false
+        try {
+            val bucket = installationId()?.takeIf { it.isNotBlank() }?.let { tranDeriveBucket(it).toInt() }
+            return when (val answer = api.fetchConfig(bucket = bucket, etag = etag)) {
+                ConfigAnswer.NotModified -> true
+                is ConfigAnswer.Fresh -> {
+                    apply(answer)
+                    true
+                }
+            }
+        } catch (_: TranRequestFailure) {
+            return false
+        } finally {
+            fetching.set(false)
+        }
+    }
+
+    private fun apply(answer: ConfigAnswer.Fresh) {
+        val config = answer.config
+        val record = JSONObject(config.record.toString()).put("schema", tranStoredConfigSchema().toLong())
+        preferences.setString(storageKey, record.toString())
+        if (answer.etag != null) preferences.setString(etagKey, answer.etag) else preferences.remove(etagKey)
+        etag = answer.etag
+        version = config.version
+        minimumVersion = config.minimumVersion
+        recommendedVersion = config.recommendedVersion
+        flags = Flags.read(launchFlags, config.flags)
+        judge()
+    }
+
+    /** This version against the thresholds in use, through the one Rust rule (REQ-CFG-008). */
+    private fun judge() {
+        val standing = standing ?: return
+        if (minimumVersion == null && recommendedVersion == null) return
+        standing.observe(clientStanding(parseClient(client), minimumVersion, recommendedVersion), recommendedVersion)
     }
 
     /** What the stored configuration cache comes to (REQ-DB-011, REQ-DB-012). */
@@ -125,16 +186,5 @@ class RemoteConfigStore(
             }
             return Stored.Config(flags, minimum, recommended, version)
         }
-    }
-
-    /** Whether the notify_me reminder flag is active (live flag) (REQ-CFG-007). */
-    val isNotifyMe: Boolean
-        get() = Flags.notifyMe(liveFlags)
-
-    /** Non-blocking background fetch stub/implementation (REQ-CFG-005). */
-    suspend fun fetchInBackground(clientHeader: String? = null, bucket: Int? = null): Boolean {
-        if (baseUrl == null) return false
-        // Network calls are non-blocking and leave stored configuration in use on error
-        return false
     }
 }

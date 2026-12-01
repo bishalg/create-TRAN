@@ -4,7 +4,8 @@
 //! role badge) is declared once below and listed on each screen, so one id always means one element.
 
 use super::model::{
-    Element, ElementKind as Kind, Platform, Presence, Screen, TouchClass as Touch, UnreachedState,
+    AriaRole, Element, ElementKind as Kind, Platform, Presence, Screen, TouchClass as Touch,
+    UnreachedState,
 };
 use super::scenarios;
 use crate::navigation::AppDestination;
@@ -19,6 +20,8 @@ pub(super) const fn element(
     Element {
         id,
         kind,
+        role: kind.default_role(),
+        apg_pattern: kind.default_pattern(),
         label,
         touch,
         presence,
@@ -85,6 +88,8 @@ pub const SKIP_LINK: Element = element(
     Touch::Control,
     Presence::Always,
 )
+.with_role(AriaRole::Link)
+.with_pattern("link")
 .only(&[Platform::Web]);
 /// The web's own: a browser tab chooses its language in the page (REQ-I18N-006, REQ-A11Y-006);
 /// iOS and Android follow the system's per-app language setting instead.
@@ -188,7 +193,9 @@ pub const VALIDATION_MESSAGE: Element = element(
     "eligibility.validation.label",
     Touch::None,
     Presence::When(state::VALIDATION_FAILED),
-);
+)
+.with_role(AriaRole::Alert)
+.with_pattern("alert");
 pub const VERDICT_SOURCE: Element = element(
     "verdict-source",
     Kind::Text,

@@ -272,11 +272,11 @@ class StoredRecordTest {
             val store = RemoteConfigStore(preferences)
 
             if (c.expected == null) {
-                assertEquals("${c.name}: compiled default", Flags.NOTIFY_ME_DEFAULT, store.isNotifyMe)
+                assertEquals("${c.name}: compiled default", Flags.NOTIFY_ME_DEFAULT, store.flags.notifyMe)
                 assertEquals(c.name, 1, store.version)
                 assertNull("${c.name}: no ETag for a cache not in use", preferences.getString(etagKey))
             } else {
-                assertEquals(c.name, c.expected.getJSONObject("flags").getBoolean("notify_me"), store.isNotifyMe)
+                assertEquals(c.name, c.expected.getJSONObject("flags").getBoolean("notify_me"), store.flags.notifyMe)
                 assertEquals(c.name, c.expected.getInt("configVersion"), store.version)
                 val client = c.expected.optJSONObject("client")
                 assertEquals(c.name, client?.getString("minimumVersion"), store.minimumVersion)
@@ -295,7 +295,7 @@ class StoredRecordTest {
 
         val store = RemoteConfigStore(preferences)
 
-        assertEquals(Flags.NOTIFY_ME_DEFAULT, store.isNotifyMe)
+        assertEquals(Flags.NOTIFY_ME_DEFAULT, store.flags.notifyMe)
         assertNull(preferences.getString(configKey))
         assertNull(preferences.getString(etagKey))
     }

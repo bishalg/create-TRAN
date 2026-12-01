@@ -6,19 +6,25 @@ import Foundation
 /// iOS 27, so an unroutable address (RFC 5737 TEST-NET) fails at once instead of stalling.
 /// `-TranApiStub upgrade_required` stages the screen contract's `upgrade_required` given
 /// (REQ-VER-009): every product route answers `426 client.upgrade_required` while health answers.
+/// `-TranApiStub config_kept` answers the config route `304 Not Modified` and leaves every other
+/// request to the network, so the remote configuration the screen contract's `flag` given seeds in
+/// the store's own storage stays in force whatever API is running (REQ-CFG-005, ADR-0038). Stubs
+/// combine, comma-separated (`upgrade_required,config_kept`); the config stub goes first.
 /// A release build never installs a stub.
 enum TranApiStub {
     static let key = "TranApiStub"
 
     static func protocolClasses(defaults: UserDefaults = .standard) -> [AnyClass] {
         #if DEBUG
-            switch defaults.string(forKey: key) {
-            case "hang": return [TranHangingURLProtocol.self]
-            case "upgrade_required": return [TranUpgradeRequiredURLProtocol.self]
-            default: break
-            }
+            let named = Set((defaults.string(forKey: key) ?? "").split(separator: ",").map(String.init))
+            var classes: [AnyClass] = []
+            if named.contains("config_kept") { classes.append(TranConfigKeptURLProtocol.self) }
+            if named.contains("hang") { classes.append(TranHangingURLProtocol.self) }
+            if named.contains("upgrade_required") { classes.append(TranUpgradeRequiredURLProtocol.self) }
+            return classes
+        #else
+            return []
         #endif
-        return []
     }
 }
 
@@ -49,6 +55,25 @@ enum TranApiStub {
                 headerFields: ["Content-Type": "application/json"])!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: health ? Data("{}".utf8) : Self.envelope)
+            client?.urlProtocolDidFinishLoading(self)
+        }
+
+        override func stopLoading() {}
+    }
+
+    /// The config route only: `304 Not Modified`, as an API whose configuration has not changed
+    /// answers. Every other request is not this protocol's, so it reaches the network.
+    final class TranConfigKeptURLProtocol: URLProtocol {
+        override class func canInit(with request: URLRequest) -> Bool {
+            request.httpMethod == TranEndpoint.getConfig.method && request.url?.path == TranEndpoint.getConfig.path()
+        }
+
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+        override func startLoading() {
+            guard let url = request.url else { return }
+            let response = HTTPURLResponse(url: url, statusCode: 304, httpVersion: nil, headerFields: [:])!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocolDidFinishLoading(self)
         }
 

@@ -71,6 +71,11 @@ test('the generated accessor counts as a read, on every platform (REQ-CFG-009)',
     ['packages/core-ts/src/b.ts', 'if (FLAGS.notifyMe.get(values)) show();'],
     ['apps/ios/Sources/App/C.swift', 'let on = Flags.notifyMe(from: values)'],
     ['apps/android/app/src/main/kotlin/D.kt', 'val on = Flags.notifyMe(values)'],
+    ['apps/ios/Sources/App/VotingHomeView.swift', 'if config.flags.notifyMe { NotifyMe() }'],
+    [
+      'apps/android/app/src/main/kotlin/ui/Home.kt',
+      'val show = remoteConfig.flags.notifyMe && push',
+    ],
   ]) {
     assert.equal(checkFlagUsage(NOTIFY_ME, repo({ [path]: code })), true, path);
   }
@@ -88,6 +93,23 @@ test('a flag named only in tests, comments, generated code or by its raw id is u
     'apps/ios/Tests/AppTests/E.swift': 'Flags.notifyMe(from: x)',
     'apps/android/app/src/test/kotlin/F.kt': 'Flags.notifyMe(x)',
     'apps/android/app/src/main/kotlin/G.kt': '/** @generated */\nFlags.notifyMe(x)',
+  });
+  assert.equal(checkFlagUsage(NOTIFY_ME, root), false);
+  assert.deepEqual(runChecks({ rootDir: root, referenceDate: TODAY }), [
+    'Declared flag "notify_me" is read by no client (REQ-CFG-009)',
+  ]);
+});
+
+test('the store wrapper reading a flag is not a feature reading it (REQ-CFG-009)', () => {
+  const root = repo({
+    'packages/core-ts/src/remote-config.ts':
+      'import { readFlags } from "./generated/flags.js";\nexport const on = (s) => s.flags.notifyMe;',
+    'apps/ios/Sources/App/Api/RemoteConfigStore.swift':
+      'var on: Bool { Flags.notifyMe(from: live) }',
+    'apps/android/app/src/main/kotlin/api/RemoteConfigStore.kt':
+      'val on get() = Flags.notifyMe(live)',
+    'apps/web/src/store.ts': 'flags = Flags.read(launch, latest); const on = flags.notifyMe;',
+    'apps/web/src/seed.ts': 'catalogue.notifyMe = true;',
   });
   assert.equal(checkFlagUsage(NOTIFY_ME, root), false);
   assert.deepEqual(runChecks({ rootDir: root, referenceDate: TODAY }), [

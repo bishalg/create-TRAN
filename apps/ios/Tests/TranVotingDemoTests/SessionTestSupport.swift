@@ -21,6 +21,9 @@ final class SessionStubProtocol: URLProtocol {
         let body: [String: String]
         /// The body as sent, for one whose values are not all strings.
         let raw: Data
+        /// Every header as sent, and the whole URL (query included).
+        var headers: [String: String] = [:]
+        var url: String = ""
     }
 
     private static let lock = NSLock()
@@ -57,7 +60,9 @@ final class SessionStubProtocol: URLProtocol {
             client: request.value(forHTTPHeaderField: ApiContract.clientHeader),
             traceparent: request.value(forHTTPHeaderField: "traceparent"),
             body: body ?? [:],
-            raw: raw
+            raw: raw,
+            headers: request.allHTTPHeaderFields ?? [:],
+            url: request.url?.absoluteString ?? ""
         )
         let handler = Self.lock.withLock { () -> (@Sendable (Recorded) -> Reply)? in
             Self.recorded.append(entry)

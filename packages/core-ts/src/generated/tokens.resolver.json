@@ -1,0 +1,121 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/resolver/2025.10/",
+  "contexts": {
+    "mode": {
+      "default": "dark",
+      "values": [
+        "light",
+        "dark",
+        "black",
+        "sepia"
+      ]
+    }
+  },
+  "description": "Multi-mode resolution mapping for TRAN design tokens themes (ADR-0054, REQ-GEN-006)",
+  "name": "TRAN Theme Tokens Resolver",
+  "resolution": {
+    "palette": {
+      "accent": {
+        "black": "{themes.black.palette.accent}",
+        "dark": "{themes.dark.palette.accent}",
+        "light": "{themes.light.palette.accent}",
+        "sepia": "{themes.sepia.palette.accent}"
+      },
+      "action": {
+        "black": "{themes.black.palette.action}",
+        "dark": "{themes.dark.palette.action}",
+        "light": "{themes.light.palette.action}",
+        "sepia": "{themes.sepia.palette.action}"
+      },
+      "background": {
+        "black": "{themes.black.palette.background}",
+        "dark": "{themes.dark.palette.background}",
+        "light": "{themes.light.palette.background}",
+        "sepia": "{themes.sepia.palette.background}"
+      },
+      "danger": {
+        "black": "{themes.black.palette.danger}",
+        "dark": "{themes.dark.palette.danger}",
+        "light": "{themes.light.palette.danger}",
+        "sepia": "{themes.sepia.palette.danger}"
+      },
+      "eligibility": {
+        "canVote": {
+          "black": "{themes.black.palette.eligibility.canVote}",
+          "dark": "{themes.dark.palette.eligibility.canVote}",
+          "light": "{themes.light.palette.eligibility.canVote}",
+          "sepia": "{themes.sepia.palette.eligibility.canVote}"
+        },
+        "cannotVote": {
+          "black": "{themes.black.palette.eligibility.cannotVote}",
+          "dark": "{themes.dark.palette.eligibility.cannotVote}",
+          "light": "{themes.light.palette.eligibility.cannotVote}",
+          "sepia": "{themes.sepia.palette.eligibility.cannotVote}"
+        },
+        "neutral": {
+          "black": "{themes.black.palette.eligibility.neutral}",
+          "dark": "{themes.dark.palette.eligibility.neutral}",
+          "light": "{themes.light.palette.eligibility.neutral}",
+          "sepia": "{themes.sepia.palette.eligibility.neutral}"
+        }
+      },
+      "onAction": {
+        "black": "{themes.black.palette.onAction}",
+        "dark": "{themes.dark.palette.onAction}",
+        "light": "{themes.light.palette.onAction}",
+        "sepia": "{themes.sepia.palette.onAction}"
+      },
+      "primary": {
+        "black": "{themes.black.palette.primary}",
+        "dark": "{themes.dark.palette.primary}",
+        "light": "{themes.light.palette.primary}",
+        "sepia": "{themes.sepia.palette.primary}"
+      },
+      "primaryGlow": {
+        "black": "{themes.black.palette.primaryGlow}",
+        "dark": "{themes.dark.palette.primaryGlow}",
+        "light": "{themes.light.palette.primaryGlow}",
+        "sepia": "{themes.sepia.palette.primaryGlow}"
+      },
+      "success": {
+        "black": "{themes.black.palette.success}",
+        "dark": "{themes.dark.palette.success}",
+        "light": "{themes.light.palette.success}",
+        "sepia": "{themes.sepia.palette.success}"
+      },
+      "surface": {
+        "black": "{themes.black.palette.surface}",
+        "dark": "{themes.dark.palette.surface}",
+        "light": "{themes.light.palette.surface}",
+        "sepia": "{themes.sepia.palette.surface}"
+      },
+      "text": {
+        "muted": {
+          "black": "{themes.black.palette.text.muted}",
+          "dark": "{themes.dark.palette.text.muted}",
+          "light": "{themes.light.palette.text.muted}",
+          "sepia": "{themes.sepia.palette.text.muted}"
+        },
+        "primary": {
+          "black": "{themes.black.palette.text.primary}",
+          "dark": "{themes.dark.palette.text.primary}",
+          "light": "{themes.light.palette.text.primary}",
+          "sepia": "{themes.sepia.palette.text.primary}"
+        },
+        "secondary": {
+          "black": "{themes.black.palette.text.secondary}",
+          "dark": "{themes.dark.palette.text.secondary}",
+          "light": "{themes.light.palette.text.secondary}",
+          "sepia": "{themes.sepia.palette.text.secondary}"
+        }
+      },
+      "warning": {
+        "black": "{themes.black.palette.warning}",
+        "dark": "{themes.dark.palette.warning}",
+        "light": "{themes.light.palette.warning}",
+        "sepia": "{themes.sepia.palette.warning}"
+      }
+    }
+  },
+  "version": "2025.10"
+}

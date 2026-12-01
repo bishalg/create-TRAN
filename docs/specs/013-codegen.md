@@ -36,3 +36,10 @@ accepts.
 workflow and their docs removed, with no reference to them left outside the scaffolder). It MUST write the chosen
 harness as `defaultHarness` in the agent policy file, and MUST report a template edit that no longer applies.
 **Verified by:** `packages/create-tran/tests/agents.test.ts` and the scaffold smoke test.
+
+### REQ-GEN-006 [verified] Tokens are exported in W3C DTCG 2025.10 format with Resolver
+
+`crates/tran-tokens-codegen` MUST render design tokens in W3C DTCG 2025.10 format (`tokens.dtcg.json`) with standard
+`$value` and `$type` declarations (`dimension`, `color`, `fontFamily`, `fontWeight`, `duration`), and MUST render a
+DTCG Resolver Module document (`tokens.resolver.json`) mapping theme contexts (`light`, `dark`, `black`, `sepia`).
+**Verified by:** `crates/tran-tokens-codegen/src/tokens_dtcg.rs`, `crates/tran-tokens-codegen/tests/generated_files.rs`.

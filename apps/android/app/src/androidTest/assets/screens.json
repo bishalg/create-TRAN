@@ -38,6 +38,8 @@
         {
           "id": "splash-progress",
           "kind": "progress",
+          "role": "progressbar",
+          "apg_pattern": "meter",
           "label": "common.loading",
           "touch": "none",
           "presence": "always",
@@ -89,6 +91,8 @@
         {
           "id": "voter-branch-button",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "auth.continueAsVoter",
           "touch": "primary",
           "presence": "always",
@@ -101,6 +105,8 @@
         {
           "id": "auditor-branch-button",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "auth.continueAsAuditor",
           "touch": "control",
           "presence": "always",
@@ -113,6 +119,8 @@
         {
           "id": "skip-link",
           "kind": "button",
+          "role": "link",
+          "apg_pattern": "link",
           "label": "shell.skipToContent",
           "touch": "control",
           "presence": "always",
@@ -123,6 +131,8 @@
         {
           "id": "language-picker",
           "kind": "segmented",
+          "role": "radiogroup",
+          "apg_pattern": "radio-group",
           "label": "shell.language.label",
           "touch": "control",
           "presence": "always",
@@ -239,6 +249,8 @@
         {
           "id": "sign-out-button",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.signOut",
           "touch": "control",
           "presence": "always",
@@ -251,6 +263,8 @@
         {
           "id": "delete-account-button",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.deleteAccount",
           "touch": "control",
           "presence": "always",
@@ -263,6 +277,7 @@
         {
           "id": "role-badge",
           "kind": "text",
+          "role": "generic",
           "label": "common.role.label",
           "touch": "none",
           "presence": "always",
@@ -275,6 +290,7 @@
         {
           "id": "age-field",
           "kind": "field",
+          "role": "textbox",
           "label": "eligibility.age.label",
           "touch": "control",
           "presence": "always",
@@ -287,6 +303,7 @@
         {
           "id": "country-field",
           "kind": "field",
+          "role": "textbox",
           "label": "eligibility.country.label",
           "touch": "control",
           "presence": "always",
@@ -299,6 +316,8 @@
         {
           "id": "use-location-button",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "eligibility.location.use",
           "touch": "control",
           "presence": "always",
@@ -310,6 +329,8 @@
         {
           "id": "location-priming-continue",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.continueAction",
           "touch": "control",
           "presence": "when",
@@ -322,6 +343,8 @@
         {
           "id": "location-priming-dismiss",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.notNow",
           "touch": "control",
           "presence": "when",
@@ -334,6 +357,7 @@
         {
           "id": "location-settings-note",
           "kind": "text",
+          "role": "generic",
           "label": "eligibility.location.settingsNote",
           "touch": "none",
           "presence": "when",
@@ -346,6 +370,8 @@
         {
           "id": "location-open-settings",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.openSettings",
           "touch": "control",
           "presence": "when",
@@ -358,6 +384,8 @@
         {
           "id": "check-button",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "eligibility.checkOffline",
           "touch": "primary",
           "presence": "always",
@@ -370,6 +398,7 @@
         {
           "id": "offline-result",
           "kind": "live_region",
+          "role": "status",
           "label": "eligibility.result.label",
           "touch": "none",
           "presence": "always",
@@ -382,6 +411,8 @@
         {
           "id": "validation-message",
           "kind": "live_region",
+          "role": "alert",
+          "apg_pattern": "alert",
           "label": "eligibility.validation.label",
           "touch": "none",
           "presence": "when",
@@ -395,6 +426,7 @@
         {
           "id": "verdict-source",
           "kind": "text",
+          "role": "generic",
           "label": "eligibility.result.source",
           "touch": "none",
           "presence": "when",
@@ -408,6 +440,8 @@
         {
           "id": "notify-me-button",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "eligibility.notify.label",
           "touch": "control",
           "presence": "when",
@@ -420,6 +454,8 @@
         {
           "id": "notify-priming-continue",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.continueAction",
           "touch": "control",
           "presence": "when",
@@ -432,6 +468,8 @@
         {
           "id": "notify-priming-dismiss",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.notNow",
           "touch": "control",
           "presence": "when",
@@ -444,6 +482,7 @@
         {
           "id": "notify-settings-note",
           "kind": "text",
+          "role": "generic",
           "label": "eligibility.notify.settingsNote",
           "touch": "none",
           "presence": "when",
@@ -456,6 +495,8 @@
         {
           "id": "notify-open-settings",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.openSettings",
           "touch": "control",
           "presence": "when",
@@ -468,6 +509,8 @@
         {
           "id": "theme-picker",
           "kind": "segmented",
+          "role": "radiogroup",
+          "apg_pattern": "radio-group",
           "label": "shell.theme.label",
           "touch": "control",
           "presence": "always",
@@ -480,6 +523,7 @@
         {
           "id": "api-status",
           "kind": "live_region",
+          "role": "status",
           "label": "shell.status.label",
           "touch": "none",
           "presence": "always",
@@ -492,6 +536,8 @@
         {
           "id": "offline-notice",
           "kind": "banner",
+          "role": "status",
+          "apg_pattern": "alert",
           "label": "eligibility.offlineNotice",
           "touch": "none",
           "presence": "when",
@@ -505,6 +551,7 @@
         {
           "id": "toast",
           "kind": "toast",
+          "role": "status",
           "label": "common.notifications",
           "touch": "none",
           "presence": "when",
@@ -518,6 +565,8 @@
         {
           "id": "toast-dismiss",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.dismiss",
           "touch": "control",
           "presence": "when",
@@ -531,6 +580,8 @@
         {
           "id": "dialog-confirm",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.signOut",
           "touch": "control",
           "presence": "when",
@@ -544,6 +595,8 @@
         {
           "id": "dialog-cancel",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.cancel",
           "touch": "control",
           "presence": "when",
@@ -557,6 +610,8 @@
         {
           "id": "delete-account-confirm",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.deleteAccount",
           "touch": "control",
           "presence": "when",
@@ -570,6 +625,8 @@
         {
           "id": "delete-account-cancel",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.cancel",
           "touch": "control",
           "presence": "when",
@@ -583,6 +640,8 @@
         {
           "id": "update-button",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.update",
           "touch": "control",
           "presence": "when",
@@ -596,6 +655,8 @@
         {
           "id": "skip-link",
           "kind": "button",
+          "role": "link",
+          "apg_pattern": "link",
           "label": "shell.skipToContent",
           "touch": "control",
           "presence": "always",
@@ -606,6 +667,8 @@
         {
           "id": "language-picker",
           "kind": "segmented",
+          "role": "radiogroup",
+          "apg_pattern": "radio-group",
           "label": "shell.language.label",
           "touch": "control",
           "presence": "always",
@@ -616,6 +679,8 @@
         {
           "id": "mode-switch",
           "kind": "segmented",
+          "role": "radiogroup",
+          "apg_pattern": "radio-group",
           "label": "eligibility.mode.legend",
           "touch": "control",
           "presence": "always",
@@ -736,64 +801,6 @@
                   "value": "US"
                 }
               ]
-            }
-          ]
-        },
-        {
-          "name": "The reminder stays hidden until it is switched on",
-          "verifies": [
-            "REQ-CFG-007"
-          ],
-          "within_ms": 4300,
-          "platforms": [
-            "ios",
-            "android"
-          ],
-          "given": [
-            {
-              "verb": "session",
-              "value": "citizen_voter"
-            }
-          ],
-          "when": [
-            {
-              "verb": "type",
-              "id": "age-field",
-              "text": "17"
-            },
-            {
-              "verb": "type",
-              "id": "country-field",
-              "text": "US"
-            },
-            {
-              "verb": "tap",
-              "id": "check-button"
-            }
-          ],
-          "then": [
-            {
-              "verb": "text_is",
-              "id": "offline-result",
-              "key": "eligibility.result.reasonBelow",
-              "args": [
-                {
-                  "name": "age",
-                  "value": "17"
-                },
-                {
-                  "name": "minimumAge",
-                  "value": "18"
-                },
-                {
-                  "name": "country",
-                  "value": "US"
-                }
-              ]
-            },
-            {
-              "verb": "missing",
-              "id": "notify-me-button"
             }
           ]
         },
@@ -1559,6 +1566,143 @@
           ]
         },
         {
+          "name": "The reminder stays hidden until it is switched on",
+          "verifies": [
+            "REQ-CFG-007"
+          ],
+          "within_ms": 4300,
+          "platforms": [
+            "ios",
+            "android"
+          ],
+          "given": [
+            {
+              "verb": "session",
+              "value": "citizen_voter"
+            },
+            {
+              "verb": "permission",
+              "value": "not_determined",
+              "permission": "notifications"
+            },
+            {
+              "verb": "flag",
+              "value": "off",
+              "flag": "notify_me"
+            }
+          ],
+          "when": [
+            {
+              "verb": "type",
+              "id": "age-field",
+              "text": "17"
+            },
+            {
+              "verb": "type",
+              "id": "country-field",
+              "text": "US"
+            },
+            {
+              "verb": "tap",
+              "id": "check-button"
+            }
+          ],
+          "then": [
+            {
+              "verb": "text_is",
+              "id": "offline-result",
+              "key": "eligibility.result.reasonBelow",
+              "args": [
+                {
+                  "name": "age",
+                  "value": "17"
+                },
+                {
+                  "name": "minimumAge",
+                  "value": "18"
+                },
+                {
+                  "name": "country",
+                  "value": "US"
+                }
+              ]
+            },
+            {
+              "verb": "missing",
+              "id": "notify-me-button"
+            }
+          ]
+        },
+        {
+          "name": "The reminder shows once it is switched on",
+          "verifies": [
+            "REQ-CFG-007",
+            "REQ-PSH-008"
+          ],
+          "within_ms": 4300,
+          "platforms": [
+            "ios",
+            "android"
+          ],
+          "given": [
+            {
+              "verb": "session",
+              "value": "citizen_voter"
+            },
+            {
+              "verb": "permission",
+              "value": "not_determined",
+              "permission": "notifications"
+            },
+            {
+              "verb": "flag",
+              "value": "on",
+              "flag": "notify_me"
+            }
+          ],
+          "when": [
+            {
+              "verb": "type",
+              "id": "age-field",
+              "text": "17"
+            },
+            {
+              "verb": "type",
+              "id": "country-field",
+              "text": "US"
+            },
+            {
+              "verb": "tap",
+              "id": "check-button"
+            }
+          ],
+          "then": [
+            {
+              "verb": "text_is",
+              "id": "offline-result",
+              "key": "eligibility.result.reasonBelow",
+              "args": [
+                {
+                  "name": "age",
+                  "value": "17"
+                },
+                {
+                  "name": "minimumAge",
+                  "value": "18"
+                },
+                {
+                  "name": "country",
+                  "value": "US"
+                }
+              ]
+            },
+            {
+              "verb": "exists",
+              "id": "notify-me-button"
+            }
+          ]
+        },
+        {
           "name": "Asking to be notified explains first",
           "verifies": [
             "REQ-PSH-008",
@@ -1578,6 +1722,11 @@
               "verb": "permission",
               "value": "not_determined",
               "permission": "notifications"
+            },
+            {
+              "verb": "flag",
+              "value": "on",
+              "flag": "notify_me"
             }
           ],
           "when": [
@@ -1654,6 +1803,11 @@
               "verb": "permission",
               "value": "denied_permanently",
               "permission": "notifications"
+            },
+            {
+              "verb": "flag",
+              "value": "on",
+              "flag": "notify_me"
             }
           ],
           "when": [
@@ -1921,6 +2075,8 @@
         {
           "id": "sign-out-button",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.signOut",
           "touch": "control",
           "presence": "always",
@@ -1933,6 +2089,8 @@
         {
           "id": "delete-account-button",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.deleteAccount",
           "touch": "control",
           "presence": "always",
@@ -1945,6 +2103,7 @@
         {
           "id": "role-badge",
           "kind": "text",
+          "role": "generic",
           "label": "common.role.label",
           "touch": "none",
           "presence": "always",
@@ -1957,6 +2116,8 @@
         {
           "id": "dialog-confirm",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.signOut",
           "touch": "control",
           "presence": "when",
@@ -1970,6 +2131,8 @@
         {
           "id": "dialog-cancel",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.cancel",
           "touch": "control",
           "presence": "when",
@@ -1983,6 +2146,8 @@
         {
           "id": "delete-account-confirm",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.deleteAccount",
           "touch": "control",
           "presence": "when",
@@ -1996,6 +2161,8 @@
         {
           "id": "delete-account-cancel",
           "kind": "button",
+          "role": "button",
+          "apg_pattern": "button",
           "label": "common.cancel",
           "touch": "control",
           "presence": "when",
@@ -2009,6 +2176,8 @@
         {
           "id": "skip-link",
           "kind": "button",
+          "role": "link",
+          "apg_pattern": "link",
           "label": "shell.skipToContent",
           "touch": "control",
           "presence": "always",
@@ -2019,6 +2188,8 @@
         {
           "id": "language-picker",
           "kind": "segmented",
+          "role": "radiogroup",
+          "apg_pattern": "radio-group",
           "label": "shell.language.label",
           "touch": "control",
           "presence": "always",

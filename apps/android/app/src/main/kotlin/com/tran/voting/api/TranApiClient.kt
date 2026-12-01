@@ -1,4 +1,5 @@
 // Verifies: REQ-NAT-011 REQ-ERR-004 REQ-ERR-005 REQ-ROB-010 REQ-VER-001 REQ-VER-004 REQ-OBS-010 REQ-OBS-011
+// Verifies: REQ-CFG-005 REQ-CFG-006
 package com.tran.voting.api
 
 import com.tran.voting.BuildConfig
@@ -231,13 +232,52 @@ class TranApiClient(
         }
     }
 
+    /**
+     * The remote configuration (spec 029), one attempt: a failure keeps the stored answer until the
+     * next launch or return to the foreground. [bucket] goes as `X-Tran-Bucket`, never the id it was
+     * derived from (REQ-CFG-006); [etag] as `If-None-Match`, so an unchanged answer is a `304`.
+     * A body without the shape [RemoteConfig] needs is `client.unexpected`.
+     */
+    suspend fun fetchConfig(bucket: Int?, etag: String?, traceId: String? = null): ConfigAnswer {
+        val tid = traceId ?: TranRetry.newTraceId()
+        val headers = buildMap {
+            if (bucket != null) put(BUCKET_HEADER, bucket.toString())
+            if (etag != null) put("If-None-Match", etag)
+        }
+        return exchange(CONFIG_PATH, "GET", null, null, TranRetry.newChildTraceparent(tid), headers) { response, trace ->
+            if (response.code == NOT_MODIFIED) return@exchange ConfigAnswer.NotModified
+            if (!response.isSuccessful) throw TranRequestFailure.rejected(response, traceId = trace)
+            val json = try {
+                JSONTokener(response.body.string()).nextValue() as? JSONObject
+            } catch (_: JSONException) {
+                null
+            }
+            val config = json?.let { RemoteConfig.from(it) }
+                ?: throw TranRequestFailure(TranErrorCode.CLIENT_UNEXPECTED, status = response.code, traceId = trace)
+            ConfigAnswer.Fresh(config, response.header("ETag"))
+        }
+    }
+
     private suspend fun send(
         path: String,
         method: String,
         body: String?,
         countryCode: String?,
         traceparent: String? = null,
-    ) {
+    ) = exchange(path, method, body, countryCode, traceparent) { response, traceId ->
+        if (!response.isSuccessful) throw TranRequestFailure.rejected(response, traceId = traceId)
+    }
+
+    /** Sends one request on [io] and hands its answer to [read]; no answer at all is classified. */
+    private suspend fun <T> exchange(
+        path: String,
+        method: String,
+        body: String?,
+        countryCode: String?,
+        traceparent: String?,
+        headers: Map<String, String> = emptyMap(),
+        read: (Response, traceId: String?) -> T,
+    ): T {
         val tp = traceparent ?: TranRetry.newChildTraceparent(TranRetry.newTraceId())
         val traceId = tp?.let { parseTraceparentOffline(it)?.traceId }
         val request = Request.Builder()
@@ -250,16 +290,17 @@ class TranApiClient(
                 if (includeDebugCountry && countryCode != null && countryCode.matches(COUNTRY_CODE)) {
                     header("X-Debug-Country", countryCode.uppercase())
                 }
+                headers.forEach { (name, value) -> header(name, value) }
             }
             .build()
 
-        withContext(io) {
+        return withContext(io) {
             val response = try {
                 http.newCall(request).execute()
             } catch (error: IOException) {
                 throw TranRequestFailure.classify(error, traceId = traceId)
             }
-            response.use { if (!it.isSuccessful) throw TranRequestFailure.rejected(it, traceId = traceId) }
+            response.use { read(it, traceId) }
         }
     }
 
@@ -267,6 +308,11 @@ class TranApiClient(
         private val JSON = "application/json".toMediaType()
         private val COUNTRY_CODE = Regex("^[A-Za-z]{2}$")
         private const val ELIGIBILITY_PATH = ApiContract.basePath + "/vote/eligibility"
+        private const val CONFIG_PATH = ApiContract.basePath + "/config"
+
+        /** The rollout bucket the config route evaluates rules with (REQ-CFG-006). */
+        const val BUCKET_HEADER = "X-Tran-Bucket"
+        private const val NOT_MODIFIED = 304
 
         /**
          * Shared so screens never build a connection pool per recomposition; the session client

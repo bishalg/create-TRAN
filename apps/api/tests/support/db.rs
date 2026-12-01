@@ -32,9 +32,9 @@ impl TempDb {
         format!("sqlite:{}", self.path().display())
     }
 
-    /// A new connection with `policy`, not migrated.
+    /// A new connection with `policy`, not migrated; creates the file when it is missing.
     pub fn open_with(&self, policy: &DbPolicy) -> Database {
-        Database::open(&self.location(), policy).unwrap()
+        Database::create(&self.location(), policy).unwrap()
     }
 
     /// A new connection with the sample's policy, migrated.

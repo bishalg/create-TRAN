@@ -218,9 +218,21 @@ final class StoredRecordTests: XCTestCase {
 
     // MARK: - Config, through the real store
 
-    private let configKey = "tran.remote_config"
-    private let etagKey = "tran.remote_config_etag"
+    private let configKey = RemoteConfigStore.storageKey
+    private let etagKey = RemoteConfigStore.etagKey
 
+    /// The real store; nothing here fetches, so its transport only records.
+    @MainActor
+    private func configStore(_ defaults: UserDefaults) -> RemoteConfigStore {
+        RemoteConfigStore(
+            userDefaults: defaults,
+            http: TranHttp(
+                baseUrl: URL(string: "http://127.0.0.1:3001")!, session: SessionStubProtocol.session(),
+                onStanding: { _ in }),
+            installationId: { nil })
+    }
+
+    @MainActor
     func testEveryKeptConfigRecordReadsThroughTheConfigStore() throws {
         for c in try cases("config") {
             let (defaults, suite) = freshDefaults()
@@ -229,18 +241,18 @@ final class StoredRecordTests: XCTestCase {
             defaults.set(bytes, forKey: configKey)
             defaults.set("\"etag-1\"", forKey: etagKey)
 
-            let store = RemoteConfigStore(userDefaults: defaults)
+            let store = configStore(defaults)
 
             if let expected = c.expected {
                 let flags = try XCTUnwrap(expected["flags"] as? [String: Bool])
-                XCTAssertEqual(store.isNotifyMe, flags["notify_me"], c.name)
+                XCTAssertEqual(store.flags.notifyMe, flags["notify_me"], c.name)
                 XCTAssertEqual(store.version, expected["configVersion"] as? Int, c.name)
                 let client = expected["client"] as? [String: String]
                 XCTAssertEqual(store.thresholds.minimum, client?["minimumVersion"], c.name)
                 XCTAssertEqual(store.thresholds.recommended, client?["recommendedVersion"], c.name)
                 XCTAssertEqual(defaults.string(forKey: etagKey), "\"etag-1\"", "\(c.name): a used cache keeps its ETag")
             } else {
-                XCTAssertEqual(store.isNotifyMe, Flags.notifyMeDefault, "\(c.name): compiled default")
+                XCTAssertEqual(store.flags.notifyMe, Flags.notifyMeDefault, "\(c.name): compiled default")
                 XCTAssertEqual(store.version, 1, c.name)
                 XCTAssertNil(defaults.string(forKey: etagKey), "\(c.name): no ETag for a cache not in use")
             }
@@ -248,15 +260,16 @@ final class StoredRecordTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testCorruptConfigBytesAreDeleted() {
         let (defaults, suite) = freshDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(Data("not json".utf8), forKey: configKey)
         defaults.set("\"etag-1\"", forKey: etagKey)
 
-        let store = RemoteConfigStore(userDefaults: defaults)
+        let store = configStore(defaults)
 
-        XCTAssertEqual(store.isNotifyMe, Flags.notifyMeDefault)
+        XCTAssertEqual(store.flags.notifyMe, Flags.notifyMeDefault)
         XCTAssertNil(defaults.object(forKey: configKey))
         XCTAssertNil(defaults.object(forKey: etagKey))
     }

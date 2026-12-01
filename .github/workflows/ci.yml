@@ -56,7 +56,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The contract check compares with the last release tag (ADR-0047).
+          # The contract and migrations checks compare with the last release tag (ADR-0047) or,
+          # before it, with origin/dev (spec 030 REQ-DB-005).
           fetch-depth: 0
       - name: Install pnpm
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
@@ -86,6 +87,13 @@ jobs:
 
       - name: The API contract is additive since the last release (ADR-0047)
         run: pnpm run contract:check
+
+      - name: Migrations expand-only, shipped ones unchanged, every stored column documented (spec 030)
+        env:
+          # Before the first release tag, a push to dev compares with the commit before the push; a
+          # pull request compares with where it left its base branch (tooling/migrations).
+          MIGRATIONS_BASE: ${{ github.event_name == 'push' && github.event.before || '' }}
+        run: pnpm run migrations:check
 
       - name: No expired, unread or unknown feature flag; no secret-like flag name (spec 029)
         run: pnpm run flags:check

@@ -1,0 +1,738 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/2025.10/",
+  "defaultTheme": {
+    "$type": "string",
+    "$value": "dark"
+  },
+  "motion": {
+    "base": {
+      "$type": "duration",
+      "$value": "250ms"
+    },
+    "fast": {
+      "$type": "duration",
+      "$value": "150ms"
+    }
+  },
+  "radii": {
+    "borderWidth": {
+      "$type": "dimension",
+      "$value": "1px"
+    },
+    "lg": {
+      "$type": "dimension",
+      "$value": "20px"
+    },
+    "md": {
+      "$type": "dimension",
+      "$value": "14px"
+    },
+    "outlineWidth": {
+      "$type": "dimension",
+      "$value": "2px"
+    },
+    "pill": {
+      "$type": "dimension",
+      "$value": "9999px"
+    },
+    "sm": {
+      "$type": "dimension",
+      "$value": "10px"
+    }
+  },
+  "spacing": {
+    "2xl": {
+      "$type": "dimension",
+      "$value": "3rem"
+    },
+    "base": {
+      "$type": "dimension",
+      "$value": "0.75rem"
+    },
+    "lg": {
+      "$type": "dimension",
+      "$value": "1.5rem"
+    },
+    "md": {
+      "$type": "dimension",
+      "$value": "1rem"
+    },
+    "nudge": {
+      "$type": "dimension",
+      "$value": "0.375rem"
+    },
+    "sm": {
+      "$type": "dimension",
+      "$value": "0.5rem"
+    },
+    "touch": {
+      "$description": "Minimum touch target (44 CSS px), citing WCAG 2.2 SC 2.5.5",
+      "$type": "dimension",
+      "$value": "2.75rem"
+    },
+    "xl": {
+      "$type": "dimension",
+      "$value": "2rem"
+    },
+    "xs": {
+      "$type": "dimension",
+      "$value": "0.25rem"
+    },
+    "xxs": {
+      "$type": "dimension",
+      "$value": "0.125rem"
+    }
+  },
+  "themes": {
+    "black": {
+      "colorScheme": {
+        "$type": "string",
+        "$value": "dark"
+      },
+      "glass": {
+        "background": {
+          "dark": {
+            "$type": "color",
+            "$value": "rgba(0, 0, 0, 0.70)"
+          },
+          "prominent": {
+            "$type": "color",
+            "$value": "rgba(255, 255, 255, 0.16)"
+          },
+          "standard": {
+            "$type": "color",
+            "$value": "rgba(255, 255, 255, 0.10)"
+          },
+          "subtle": {
+            "$type": "color",
+            "$value": "rgba(255, 255, 255, 0.06)"
+          }
+        },
+        "blur": {
+          "lg": {
+            "$type": "dimension",
+            "$value": "24px"
+          },
+          "md": {
+            "$type": "dimension",
+            "$value": "16px"
+          },
+          "sm": {
+            "$type": "dimension",
+            "$value": "8px"
+          },
+          "xl": {
+            "$type": "dimension",
+            "$value": "40px"
+          }
+        },
+        "border": {
+          "highlight": {
+            "$type": "color",
+            "$value": "rgba(255, 255, 255, 0.38)"
+          },
+          "standard": {
+            "$type": "color",
+            "$value": "rgba(255, 255, 255, 0.24)"
+          },
+          "subtle": {
+            "$type": "color",
+            "$value": "rgba(255, 255, 255, 0.14)"
+          }
+        },
+        "shadow": {
+          "ambient": {
+            "$type": "string",
+            "$value": "0 8px 32px 0 rgba(0, 0, 0, 0.37)"
+          },
+          "insetGlow": {
+            "$type": "string",
+            "$value": "inset 0 1px 1px 0 rgba(255, 255, 255, 0.25)"
+          },
+          "raised": {
+            "$type": "string",
+            "$value": "0 16px 40px 0 rgba(0, 0, 0, 0.45)"
+          }
+        }
+      },
+      "palette": {
+        "accent": {
+          "$type": "color",
+          "$value": "#818cf8"
+        },
+        "action": {
+          "$type": "color",
+          "$value": "#5bc8f9"
+        },
+        "background": {
+          "$type": "color",
+          "$value": "#000000"
+        },
+        "danger": {
+          "$type": "color",
+          "$value": "#f87171"
+        },
+        "eligibility": {
+          "canVote": {
+            "$type": "color",
+            "$value": "#34d399"
+          },
+          "cannotVote": {
+            "$type": "color",
+            "$value": "#f87171"
+          },
+          "neutral": {
+            "$type": "color",
+            "$value": "#94a3b8"
+          }
+        },
+        "onAction": {
+          "$type": "color",
+          "$value": "#000000"
+        },
+        "primary": {
+          "$type": "color",
+          "$value": "#38bdf8"
+        },
+        "primaryGlow": {
+          "$type": "color",
+          "$value": "rgba(56, 189, 248, 0.35)"
+        },
+        "success": {
+          "$type": "color",
+          "$value": "#34d399"
+        },
+        "surface": {
+          "$type": "color",
+          "$value": "#101010"
+        },
+        "text": {
+          "muted": {
+            "$type": "color",
+            "$value": "#94a3b8"
+          },
+          "primary": {
+            "$type": "color",
+            "$value": "#f8fafc"
+          },
+          "secondary": {
+            "$type": "color",
+            "$value": "#cbd5e1"
+          }
+        },
+        "warning": {
+          "$type": "color",
+          "$value": "#fbbf24"
+        }
+      }
+    },
+    "dark": {
+      "colorScheme": {
+        "$type": "string",
+        "$value": "dark"
+      },
+      "glass": {
+        "background": {
+          "dark": {
+            "$type": "color",
+            "$value": "rgba(15, 23, 42, 0.65)"
+          },
+          "prominent": {
+            "$type": "color",
+            "$value": "rgba(255, 255, 255, 0.18)"
+          },
+          "standard": {
+            "$type": "color",
+            "$value": "rgba(255, 255, 255, 0.10)"
+          },
+          "subtle": {
+            "$type": "color",
+            "$value": "rgba(255, 255, 255, 0.05)"
+          }
+        },
+        "blur": {
+          "lg": {
+            "$type": "dimension",
+            "$value": "24px"
+          },
+          "md": {
+            "$type": "dimension",
+            "$value": "16px"
+          },
+          "sm": {
+            "$type": "dimension",
+            "$value": "8px"
+          },
+          "xl": {
+            "$type": "dimension",
+            "$value": "40px"
+          }
+        },
+        "border": {
+          "highlight": {
+            "$type": "color",
+            "$value": "rgba(255, 255, 255, 0.35)"
+          },
+          "standard": {
+            "$type": "color",
+            "$value": "rgba(255, 255, 255, 0.22)"
+          },
+          "subtle": {
+            "$type": "color",
+            "$value": "rgba(255, 255, 255, 0.12)"
+          }
+        },
+        "shadow": {
+          "ambient": {
+            "$type": "string",
+            "$value": "0 8px 32px 0 rgba(0, 0, 0, 0.37)"
+          },
+          "insetGlow": {
+            "$type": "string",
+            "$value": "inset 0 1px 1px 0 rgba(255, 255, 255, 0.25)"
+          },
+          "raised": {
+            "$type": "string",
+            "$value": "0 16px 40px 0 rgba(0, 0, 0, 0.45)"
+          }
+        }
+      },
+      "palette": {
+        "accent": {
+          "$type": "color",
+          "$value": "#818cf8"
+        },
+        "action": {
+          "$type": "color",
+          "$value": "#5bc8f9"
+        },
+        "background": {
+          "$type": "color",
+          "$value": "#0b0f19"
+        },
+        "danger": {
+          "$type": "color",
+          "$value": "#f87171"
+        },
+        "eligibility": {
+          "canVote": {
+            "$type": "color",
+            "$value": "#34d399"
+          },
+          "cannotVote": {
+            "$type": "color",
+            "$value": "#f87171"
+          },
+          "neutral": {
+            "$type": "color",
+            "$value": "#94a3b8"
+          }
+        },
+        "onAction": {
+          "$type": "color",
+          "$value": "#0b0f19"
+        },
+        "primary": {
+          "$type": "color",
+          "$value": "#38bdf8"
+        },
+        "primaryGlow": {
+          "$type": "color",
+          "$value": "rgba(56, 189, 248, 0.35)"
+        },
+        "success": {
+          "$type": "color",
+          "$value": "#34d399"
+        },
+        "surface": {
+          "$type": "color",
+          "$value": "#1e293b"
+        },
+        "text": {
+          "muted": {
+            "$type": "color",
+            "$value": "#64748b"
+          },
+          "primary": {
+            "$type": "color",
+            "$value": "#f8fafc"
+          },
+          "secondary": {
+            "$type": "color",
+            "$value": "#94a3b8"
+          }
+        },
+        "warning": {
+          "$type": "color",
+          "$value": "#fbbf24"
+        }
+      }
+    },
+    "light": {
+      "colorScheme": {
+        "$type": "string",
+        "$value": "light"
+      },
+      "glass": {
+        "background": {
+          "dark": {
+            "$type": "color",
+            "$value": "rgba(248, 250, 252, 0.92)"
+          },
+          "prominent": {
+            "$type": "color",
+            "$value": "rgba(15, 23, 42, 0.12)"
+          },
+          "standard": {
+            "$type": "color",
+            "$value": "rgba(15, 23, 42, 0.08)"
+          },
+          "subtle": {
+            "$type": "color",
+            "$value": "rgba(15, 23, 42, 0.04)"
+          }
+        },
+        "blur": {
+          "lg": {
+            "$type": "dimension",
+            "$value": "24px"
+          },
+          "md": {
+            "$type": "dimension",
+            "$value": "16px"
+          },
+          "sm": {
+            "$type": "dimension",
+            "$value": "8px"
+          },
+          "xl": {
+            "$type": "dimension",
+            "$value": "40px"
+          }
+        },
+        "border": {
+          "highlight": {
+            "$type": "color",
+            "$value": "rgba(15, 23, 42, 0.22)"
+          },
+          "standard": {
+            "$type": "color",
+            "$value": "rgba(15, 23, 42, 0.14)"
+          },
+          "subtle": {
+            "$type": "color",
+            "$value": "rgba(15, 23, 42, 0.08)"
+          }
+        },
+        "shadow": {
+          "ambient": {
+            "$type": "string",
+            "$value": "0 8px 32px 0 rgba(0, 0, 0, 0.37)"
+          },
+          "insetGlow": {
+            "$type": "string",
+            "$value": "inset 0 1px 1px 0 rgba(255, 255, 255, 0.25)"
+          },
+          "raised": {
+            "$type": "string",
+            "$value": "0 16px 40px 0 rgba(0, 0, 0, 0.45)"
+          }
+        }
+      },
+      "palette": {
+        "accent": {
+          "$type": "color",
+          "$value": "#4f46e5"
+        },
+        "action": {
+          "$type": "color",
+          "$value": "#0470ab"
+        },
+        "background": {
+          "$type": "color",
+          "$value": "#f8fafc"
+        },
+        "danger": {
+          "$type": "color",
+          "$value": "#dc2626"
+        },
+        "eligibility": {
+          "canVote": {
+            "$type": "color",
+            "$value": "#059669"
+          },
+          "cannotVote": {
+            "$type": "color",
+            "$value": "#dc2626"
+          },
+          "neutral": {
+            "$type": "color",
+            "$value": "#475569"
+          }
+        },
+        "onAction": {
+          "$type": "color",
+          "$value": "#f8fafc"
+        },
+        "primary": {
+          "$type": "color",
+          "$value": "#0284c7"
+        },
+        "primaryGlow": {
+          "$type": "color",
+          "$value": "rgba(2, 132, 199, 0.25)"
+        },
+        "success": {
+          "$type": "color",
+          "$value": "#059669"
+        },
+        "surface": {
+          "$type": "color",
+          "$value": "#e2e8f0"
+        },
+        "text": {
+          "muted": {
+            "$type": "color",
+            "$value": "#64748b"
+          },
+          "primary": {
+            "$type": "color",
+            "$value": "#0f172a"
+          },
+          "secondary": {
+            "$type": "color",
+            "$value": "#475569"
+          }
+        },
+        "warning": {
+          "$type": "color",
+          "$value": "#d97706"
+        }
+      }
+    },
+    "sepia": {
+      "colorScheme": {
+        "$type": "string",
+        "$value": "light"
+      },
+      "glass": {
+        "background": {
+          "dark": {
+            "$type": "color",
+            "$value": "rgba(245, 236, 215, 0.92)"
+          },
+          "prominent": {
+            "$type": "color",
+            "$value": "rgba(59, 47, 31, 0.14)"
+          },
+          "standard": {
+            "$type": "color",
+            "$value": "rgba(59, 47, 31, 0.09)"
+          },
+          "subtle": {
+            "$type": "color",
+            "$value": "rgba(59, 47, 31, 0.05)"
+          }
+        },
+        "blur": {
+          "lg": {
+            "$type": "dimension",
+            "$value": "24px"
+          },
+          "md": {
+            "$type": "dimension",
+            "$value": "16px"
+          },
+          "sm": {
+            "$type": "dimension",
+            "$value": "8px"
+          },
+          "xl": {
+            "$type": "dimension",
+            "$value": "40px"
+          }
+        },
+        "border": {
+          "highlight": {
+            "$type": "color",
+            "$value": "rgba(59, 47, 31, 0.28)"
+          },
+          "standard": {
+            "$type": "color",
+            "$value": "rgba(59, 47, 31, 0.18)"
+          },
+          "subtle": {
+            "$type": "color",
+            "$value": "rgba(59, 47, 31, 0.10)"
+          }
+        },
+        "shadow": {
+          "ambient": {
+            "$type": "string",
+            "$value": "0 8px 32px 0 rgba(0, 0, 0, 0.37)"
+          },
+          "insetGlow": {
+            "$type": "string",
+            "$value": "inset 0 1px 1px 0 rgba(255, 255, 255, 0.25)"
+          },
+          "raised": {
+            "$type": "string",
+            "$value": "0 16px 40px 0 rgba(0, 0, 0, 0.45)"
+          }
+        }
+      },
+      "palette": {
+        "accent": {
+          "$type": "color",
+          "$value": "#7e5aa0"
+        },
+        "action": {
+          "$type": "color",
+          "$value": "#7c5223"
+        },
+        "background": {
+          "$type": "color",
+          "$value": "#f5ecd7"
+        },
+        "danger": {
+          "$type": "color",
+          "$value": "#a8261f"
+        },
+        "eligibility": {
+          "canVote": {
+            "$type": "color",
+            "$value": "#3f6212"
+          },
+          "cannotVote": {
+            "$type": "color",
+            "$value": "#a8261f"
+          },
+          "neutral": {
+            "$type": "color",
+            "$value": "#6f5d42"
+          }
+        },
+        "onAction": {
+          "$type": "color",
+          "$value": "#f5ecd7"
+        },
+        "primary": {
+          "$type": "color",
+          "$value": "#8a5a24"
+        },
+        "primaryGlow": {
+          "$type": "color",
+          "$value": "rgba(138, 90, 36, 0.25)"
+        },
+        "success": {
+          "$type": "color",
+          "$value": "#3f6212"
+        },
+        "surface": {
+          "$type": "color",
+          "$value": "#e6d9bd"
+        },
+        "text": {
+          "muted": {
+            "$type": "color",
+            "$value": "#6f5d42"
+          },
+          "primary": {
+            "$type": "color",
+            "$value": "#3b2f1f"
+          },
+          "secondary": {
+            "$type": "color",
+            "$value": "#5a4a34"
+          }
+        },
+        "warning": {
+          "$type": "color",
+          "$value": "#92400e"
+        }
+      }
+    }
+  },
+  "typography": {
+    "breakpointNarrow": {
+      "$type": "dimension",
+      "$value": "30rem"
+    },
+    "fontFamilySans": {
+      "$type": "fontFamily",
+      "$value": "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, 'Noto Sans Devanagari', 'Nirmala UI', 'Kohinoor Devanagari', sans-serif"
+    },
+    "fontSizeBody": {
+      "$type": "dimension",
+      "$value": "1rem"
+    },
+    "fontSizeCaption": {
+      "$type": "dimension",
+      "$value": "0.8rem"
+    },
+    "fontSizeDisplay": {
+      "$type": "dimension",
+      "$value": "clamp(1.75rem, 6vw, 2.25rem)"
+    },
+    "fontSizeLg": {
+      "$type": "dimension",
+      "$value": "1.25rem"
+    },
+    "fontSizeMd": {
+      "$type": "dimension",
+      "$value": "1rem"
+    },
+    "fontSizeSm": {
+      "$type": "dimension",
+      "$value": "0.875rem"
+    },
+    "fontSizeTitle": {
+      "$type": "dimension",
+      "$value": "1.25rem"
+    },
+    "fontSizeXl": {
+      "$type": "dimension",
+      "$value": "2.5rem"
+    },
+    "fontWeightBold": {
+      "$type": "fontWeight",
+      "$value": 800
+    },
+    "fontWeightNormal": {
+      "$type": "fontWeight",
+      "$value": 400
+    },
+    "fontWeightSemibold": {
+      "$type": "fontWeight",
+      "$value": 600
+    },
+    "lineHeightBody": {
+      "$type": "number",
+      "$value": "1.5"
+    },
+    "lineHeightCaption": {
+      "$type": "number",
+      "$value": "1.4"
+    },
+    "lineHeightDisplay": {
+      "$type": "number",
+      "$value": "1.15"
+    },
+    "lineHeightNormal": {
+      "$type": "number",
+      "$value": "1.5"
+    },
+    "lineHeightTight": {
+      "$type": "number",
+      "$value": "1.25"
+    },
+    "lineHeightTitle": {
+      "$type": "number",
+      "$value": "1.3"
+    },
+    "shellMaxWidth": {
+      "$type": "dimension",
+      "$value": "34rem"
+    }
+  }
+}

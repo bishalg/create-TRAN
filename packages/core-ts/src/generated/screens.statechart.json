@@ -1,0 +1,241 @@
+{
+  "$schema": "https://xstate.js.org/schema/v1.json",
+  "description": "Cross-platform screen transition statechart aligning with W3C SCXML / XState (ADR-0054, REQ-SCR-013)",
+  "id": "tran-application",
+  "initial": "splash",
+  "states": {
+    "auditor": {
+      "description": "Election auditor country rule review dashboard",
+      "initial": "idle",
+      "states": {
+        "delete_account_confirm": {
+          "description": "Account deletion confirmation dialog",
+          "on": {
+            "CANCEL_DELETE": {
+              "target": "idle"
+            },
+            "CONFIRM_DELETE": {
+              "target": "#tran-application.auth_welcome"
+            }
+          }
+        },
+        "idle": {
+          "description": "Auditor rule table displayed",
+          "on": {
+            "DELETE_ACCOUNT": {
+              "target": "delete_account_confirm"
+            },
+            "SIGN_OUT": {
+              "target": "sign_out_confirm"
+            }
+          }
+        },
+        "sign_out_confirm": {
+          "description": "Sign out confirmation dialog",
+          "on": {
+            "CANCEL_SIGN_OUT": {
+              "target": "idle"
+            },
+            "CONFIRM_SIGN_OUT": {
+              "target": "#tran-application.auth_welcome"
+            }
+          }
+        }
+      }
+    },
+    "auth_welcome": {
+      "description": "Role branching and sign in entrypoint",
+      "on": {
+        "CONTINUE_AS_AUDITOR": {
+          "description": "User taps auditor-branch-button",
+          "target": "auditor"
+        },
+        "CONTINUE_AS_VOTER": {
+          "description": "User taps voter-branch-button",
+          "target": "eligibility"
+        },
+        "SELECT_LANGUAGE": {
+          "description": "User switches language picker",
+          "target": "auth_welcome"
+        }
+      }
+    },
+    "eligibility": {
+      "description": "Citizen voter eligibility dashboard",
+      "initial": "idle",
+      "states": {
+        "api_unreachable": {
+          "description": "Network offline banner displayed",
+          "on": {
+            "RETRY_CHECK": {
+              "target": "verdict_shown"
+            }
+          }
+        },
+        "delete_account_confirm": {
+          "description": "Account deletion confirmation dialog",
+          "on": {
+            "CANCEL_DELETE": {
+              "target": "idle"
+            },
+            "CONFIRM_DELETE": {
+              "target": "#tran-application.auth_welcome"
+            }
+          }
+        },
+        "idle": {
+          "description": "Initial input state waiting for user interaction",
+          "on": {
+            "CHECK_API_OFFLINE": {
+              "target": "api_unreachable"
+            },
+            "CHECK_INVALID": {
+              "target": "validation_failed"
+            },
+            "CHECK_VALID_ELIGIBLE": {
+              "target": "verdict_shown"
+            },
+            "CHECK_VALID_INELIGIBLE": {
+              "target": "not_yet_eligible"
+            },
+            "DELETE_ACCOUNT": {
+              "target": "delete_account_confirm"
+            },
+            "SIGN_OUT": {
+              "target": "sign_out_confirm"
+            },
+            "UPGRADE_REQUIRED": {
+              "target": "update_required"
+            },
+            "USE_LOCATION": {
+              "target": "location_priming"
+            }
+          }
+        },
+        "location_priming": {
+          "description": "Location explanation priming dialog",
+          "on": {
+            "DENIED_PERMANENTLY": {
+              "target": "location_settings_offered"
+            },
+            "PRIMING_CONTINUE": {
+              "target": "idle"
+            },
+            "PRIMING_DISMISS": {
+              "target": "idle"
+            }
+          }
+        },
+        "location_settings_offered": {
+          "description": "Location settings redirection notice",
+          "on": {
+            "OPEN_SETTINGS": {
+              "target": "idle"
+            }
+          }
+        },
+        "not_yet_eligible": {
+          "description": "Age below voting threshold; notification control available",
+          "on": {
+            "DELETE_ACCOUNT": {
+              "target": "delete_account_confirm"
+            },
+            "INPUT_CHANGED": {
+              "target": "idle"
+            },
+            "REQUEST_NOTIFY": {
+              "target": "notify_priming"
+            },
+            "SIGN_OUT": {
+              "target": "sign_out_confirm"
+            }
+          }
+        },
+        "notify_priming": {
+          "description": "Notification explanation priming dialog",
+          "on": {
+            "DENIED_PERMANENTLY": {
+              "target": "notify_settings_offered"
+            },
+            "PRIMING_CONTINUE": {
+              "target": "idle"
+            },
+            "PRIMING_DISMISS": {
+              "target": "idle"
+            }
+          }
+        },
+        "notify_settings_offered": {
+          "description": "Notification settings redirection notice",
+          "on": {
+            "OPEN_SETTINGS": {
+              "target": "idle"
+            }
+          }
+        },
+        "sign_out_confirm": {
+          "description": "Sign out confirmation dialog",
+          "on": {
+            "CANCEL_SIGN_OUT": {
+              "target": "idle"
+            },
+            "CONFIRM_SIGN_OUT": {
+              "target": "#tran-application.auth_welcome"
+            }
+          }
+        },
+        "toast_shown": {
+          "description": "Server acknowledgement toast visible",
+          "on": {
+            "DISMISS_TOAST": {
+              "target": "idle"
+            }
+          }
+        },
+        "update_required": {
+          "description": "Blocking upgrade notice (HTTP 426) requiring client update",
+          "type": "final"
+        },
+        "validation_failed": {
+          "description": "Input validation error message displayed",
+          "on": {
+            "INPUT_CHANGED": {
+              "target": "idle"
+            }
+          }
+        },
+        "verdict_shown": {
+          "description": "Eligibility verdict and source displayed",
+          "on": {
+            "DELETE_ACCOUNT": {
+              "target": "delete_account_confirm"
+            },
+            "INPUT_CHANGED": {
+              "target": "idle"
+            },
+            "SIGN_OUT": {
+              "target": "sign_out_confirm"
+            }
+          }
+        }
+      }
+    },
+    "splash": {
+      "description": "App initialization and session bootstrap",
+      "on": {
+        "NO_SESSION": {
+          "description": "Unauthenticated first launch",
+          "target": "auth_welcome"
+        },
+        "SESSION_RESTORED_AUDITOR": {
+          "description": "Election auditor session restored",
+          "target": "auditor"
+        },
+        "SESSION_RESTORED_VOTER": {
+          "description": "Citizen voter session restored",
+          "target": "eligibility"
+        }
+      }
+    }
+  }
+}

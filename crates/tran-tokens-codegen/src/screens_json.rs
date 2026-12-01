@@ -30,9 +30,10 @@
 //! }
 //! ```
 //!
-//! Step fields: `value` (session, locale and theme givens, and the status of a `permission`
-//! given), `permission` (the permission id of a `permission` given, which the app's fake gateway
-//! reports as `value`), `id` (every step on an element),
+//! Step fields: `value` (session, locale and theme givens, the status of a `permission` given,
+//! and `on` or `off` for a `flag` given), `permission` (the permission id of a `permission` given,
+//! which the app's fake gateway reports as `value`), `flag` (the catalogue id of a boolean flag the
+//! interpreter seeds the app's remote config store with), `id` (every step on an element),
 //! `text` (`type`), `option` (`select`), `key` (`press_key`, and the locale key of `text_is` and
 //! `announced`), `args` (`text_is`, `announced`, possibly empty, in the order the placeholders first
 //! appear in the English template, so a native interpreter passes them positionally to the
@@ -43,7 +44,7 @@
 //! conformance checker, which has no other generated source it can read without a compiler; the
 //! native tests keep reading theirs from the generated `ScreenContract.Minimums`.
 
-use crate::screens_gherkin::session_name;
+use crate::screens_gherkin::{on_off, session_name};
 use rust_core::screens::{
     scenario_platforms, Arg, Element, Given, Platform, PlatformMinimum, Presence, Scenario, Screen,
     ScreensJsonSnapshot, Then, UnreachedState, When,
@@ -71,6 +72,9 @@ struct ScreenJson {
 struct ElementJson {
     id: &'static str,
     kind: &'static str,
+    role: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    apg_pattern: Option<&'static str>,
     label: &'static str,
     touch: &'static str,
     presence: &'static str,
@@ -99,6 +103,8 @@ pub struct Step {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permission: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub flag: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<&'static str>,
@@ -121,6 +127,14 @@ pub fn given_step(given: Given) -> Step {
             ..Step::default()
         };
     }
+    if let Given::Flag { id, value } = given {
+        return Step {
+            verb: given.verb(),
+            flag: Some(id),
+            value: Some(on_off(value)),
+            ..Step::default()
+        };
+    }
     let value = match given {
         Given::Session(kind) => Some(session_name(kind)),
         Given::Locale(value) | Given::Theme(value) => Some(value),
@@ -129,7 +143,8 @@ pub fn given_step(given: Given) -> Step {
         | Given::LargestTextScale
         | Given::ReducedMotion
         | Given::UpgradeRequired
-        | Given::Permission { .. } => None,
+        | Given::Permission { .. }
+        | Given::Flag { .. } => None,
     };
     Step {
         verb: given.verb(),
@@ -186,6 +201,8 @@ fn element_json(element: &Element) -> ElementJson {
     ElementJson {
         id: element.id,
         kind: element.kind.as_str(),
+        role: element.role.as_str(),
+        apg_pattern: element.apg_pattern,
         label: element.label,
         touch: element.touch.as_str(),
         presence,
@@ -254,6 +271,14 @@ mod tests {
                 status: PermissionStatus::DeniedPermanently,
             },
             Given::UpgradeRequired,
+            Given::Flag {
+                id: "notify_me",
+                value: true,
+            },
+            Given::Flag {
+                id: "notify_me",
+                value: false,
+            },
         ]
         .map(|g| value(given_step(g)))
         .to_vec();
@@ -269,6 +294,8 @@ mod tests {
                 json!({"verb": "reduced_motion"}),
                 json!({"verb": "permission", "permission": "location_approximate", "value": "denied_permanently"}),
                 json!({"verb": "upgrade_required"}),
+                json!({"verb": "flag", "flag": "notify_me", "value": "on"}),
+                json!({"verb": "flag", "flag": "notify_me", "value": "off"}),
             ]
         );
         let when: Vec<Value> = [
@@ -374,6 +401,8 @@ mod tests {
             (&notice["presence"], &notice["state"]),
             (&json!("when"), &json!("api_unreachable"))
         );
+        assert_eq!(notice["role"], "status");
+        assert_eq!(notice["apg_pattern"], "alert");
         assert_eq!(screens[2]["elements"][0]["presence"], "always");
         assert_eq!(
             screens[2]["elements"][0]["platforms"],
@@ -386,6 +415,8 @@ mod tests {
             .find(|e| e["id"] == "skip-link")
             .unwrap();
         assert_eq!(skip["platforms"], json!(["web"]));
+        assert_eq!(skip["role"], "link");
+        assert_eq!(skip["apg_pattern"], "link");
         assert!(screens[2]["elements"][0].get("state").is_none());
         let platforms = |name: &str| {
             screens[2]["scenarios"]

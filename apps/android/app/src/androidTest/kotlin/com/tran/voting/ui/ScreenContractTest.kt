@@ -23,8 +23,11 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import com.tran.voting.NavigationCoordinator
+import com.tran.voting.api.MemoryConfigPreferences
+import com.tran.voting.api.RemoteConfigStore
 import com.tran.voting.api.TranApiClient
 import com.tran.voting.generated.ApiContract
+import com.tran.voting.generated.Flags
 import com.tran.voting.generated.ScreenContract
 import com.tran.voting.generated.TranTheme
 import com.tran.voting.permissions.StagedPermissionGateway
@@ -37,6 +40,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
@@ -45,6 +49,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 import uniffi.tran_uniffi.TranUserRole
+import uniffi.tran_uniffi.tranStoredConfigSchema
 import java.util.Locale
 
 /**
@@ -63,6 +68,12 @@ class ScreenContractTest(private val name: String) {
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")
         fun scenarios(): List<String> = ScreenCatalogue.shared.screens.flatMap { screen -> screen.scenarios.map { it.name } }
+
+        /** The flags a `flag` given may name: the generated catalogue's ids. */
+        private val KNOWN_FLAGS = setOf(Flags.NOTIFY_ME_ID)
+
+        /** Where `RemoteConfigStore` keeps its record (`StoredRecordTest` pins the same key). */
+        private const val CONFIG_RECORD_KEY = "tran.remote_config"
     }
 
     @get:Rule
@@ -90,6 +101,8 @@ class ScreenContractTest(private val name: String) {
     private var permissions = StagedPermissionGateway()
     // Push is unavailable unless a `permission` given names notifications (docs/PUSH.md).
     private var push = stagedPushGateway(null)
+    // Flags seeded by `flag` givens, as the stored record the app would have kept (spec 029).
+    private val flags = mutableMapOf<String, Boolean>()
     private var launched = false
     private var checkedReach = false
 
@@ -146,6 +159,15 @@ class ScreenContractTest(private val name: String) {
                 permissions = StagedPermissionGateway(status)
                 push = stagedPushGateway(id)
             }
+            "flag" -> {
+                val id = step.flag?.takeIf { it in KNOWN_FLAGS }
+                    ?: throw AssertionError("${driver.place(step)}: unknown flag")
+                flags[id] = when (step.value) {
+                    "on" -> true
+                    "off" -> false
+                    else -> throw AssertionError("${driver.place(step)}: unknown flag value")
+                }
+            }
             else -> fail("${driver.place(step)}: unknown given")
         }
     }
@@ -158,11 +180,16 @@ class ScreenContractTest(private val name: String) {
         if (launched) return
         launched = true
         // 127.0.0.1:1 refuses at once; the debug network config still allows loopback.
+        // With a seeded flag, the config route answers `304` on the device: a server whose rules
+        // disagree never overwrites the scenario's value. An unreachable or outdated API cannot.
         val api = when {
             apiUnreachable -> TranApiClient(baseUrl = "http://127.0.0.1:1")
             upgradeRequired -> TranApiClient(http = upgradeRequiredApi())
+            flags.isNotEmpty() -> TranApiClient(http = configPinned(TranApiClient.sharedHttpClient))
             else -> TranApiClient()
         }
+        // The real store, started from the record the app would have kept: no test branch in the app.
+        val config = RemoteConfigStore(seededConfig(), api)
         val fontScale = if (largestText) ScreenContract.Minimums.largestFontScale else null
         compose.setContent {
             val context = LocalContext.current
@@ -173,11 +200,41 @@ class ScreenContractTest(private val name: String) {
                 LocalConfiguration provides configuration,
                 LocalDensity provides Density(density.density, fontScale ?: density.fontScale),
             ) {
-                NavigationCoordinator(initialTheme = theme, api = api, initialSession = session, permissions = permissions, push = push)
+                NavigationCoordinator(
+                    initialTheme = theme,
+                    api = api,
+                    initialSession = session,
+                    permissions = permissions,
+                    push = push,
+                    config = config,
+                )
             }
         }
         record("given")
     }
+
+    /** The stored configuration record with the seeded flags, in the shape the store writes. */
+    private fun seededConfig(): MemoryConfigPreferences = MemoryConfigPreferences().apply {
+        if (flags.isEmpty()) return@apply
+        val record = JSONObject()
+            .put("schema", tranStoredConfigSchema().toLong())
+            .put("config_version", 1)
+            .put("flags", JSONObject(flags as Map<*, *>))
+        setString(CONFIG_RECORD_KEY, record.toString())
+    }
+
+    /** [base] with the config route answered `304 Not Modified` on the device: the stored record stays. */
+    private fun configPinned(base: OkHttpClient): OkHttpClient = base.newBuilder().addInterceptor { chain ->
+        val request = chain.request()
+        if (request.url.encodedPath != ApiContract.basePath + "/config") return@addInterceptor chain.proceed(request)
+        Response.Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_1_1)
+            .code(304)
+            .message("Not Modified")
+            .body("".toResponseBody(null))
+            .build()
+    }.build()
 
     /**
      * An API that no longer serves this version (REQ-VER-005): health answers, every product route

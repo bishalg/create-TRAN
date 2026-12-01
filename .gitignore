@@ -115,7 +115,7 @@ e2e/conformance/*.json
 e2e/conformance/.web-parts/
 
 # Local SQLite databases (spec 030, docs/PERSISTENCE.md)
-data/
+/data/
 *.sqlite3*
 
 

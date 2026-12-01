@@ -13,7 +13,7 @@ use api::build_app;
 use api::clock::ManualClock;
 use api::config::AppConfig;
 use api::db::prune::run_once;
-use api::db::{DbPolicy, StoreError, DB_POLICY};
+use api::db::{Database, DbPolicy, StoreError, DB_POLICY};
 use api::push::payload::{OpaqueId, ELIGIBILITY_REACHED};
 use api::push::sender::FakeSender;
 use api::push::Push;
@@ -41,6 +41,8 @@ static SERIAL: Mutex<()> = Mutex::new(());
 
 struct Api {
     file: TempDb,
+    /// The connection the API's stores use.
+    db: Database,
     state: AppState,
     _serial: MutexGuard<'static, ()>,
 }
@@ -57,11 +59,9 @@ impl Api {
         let file = TempDb::new();
         file.open();
         let start = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+        let db = file.open_with(&IMPATIENT);
         let state = AppState {
-            sessions: Sessions::sql(
-                file.open_with(&IMPATIENT),
-                Arc::new(ManualClock::starting_at(start)),
-            ),
+            sessions: Sessions::sql(db.clone(), Arc::new(ManualClock::starting_at(start))),
             ..AppState::from_config(&AppConfig::from_lookup(|key| match key {
                 "RATE_LIMIT_AUTH" => Some("1000/1000".to_string()),
                 _ => None,
@@ -69,6 +69,7 @@ impl Api {
         };
         Self {
             file,
+            db,
             state,
             _serial: serial,
         }
@@ -262,6 +263,59 @@ async fn a_database_locked_by_another_process_answers_503_within_the_busy_timeou
         whoami.raw
     );
     assert_eq!(api.sign_in().await.status, StatusCode::CREATED);
+}
+
+// Verifies: REQ-DB-008 — this process's own connection, held by other work: the request gives
+// up before any of its work starts, so nothing commits behind the 503.
+#[tokio::test]
+async fn a_request_that_cannot_have_the_connection_in_time_answers_503_and_changes_nothing() {
+    let api = Api::new();
+    let signed_in = api.sign_in().await;
+    let refresh = signed_in.json["refresh_token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (held, release) = (std::sync::mpsc::channel(), std::sync::mpsc::channel::<()>());
+    let holder = {
+        let (db, held, release) = (api.db.clone(), held.0, release.1);
+        std::thread::spawn(move || {
+            db.with_connection(|_| {
+                held.send(()).unwrap();
+                release.recv().unwrap();
+            })
+        })
+    };
+    held.1.recv().unwrap();
+
+    let (captured, guard) = Captured::install();
+    let started = Instant::now();
+    let body = json!({ "refresh_token": refresh });
+    let reply = api
+        .send(Method::POST, "/api/v1/auth/refresh", None, body.clone())
+        .await;
+    let waited = started.elapsed();
+    drop(guard);
+    assert_unavailable(&reply, "refresh while the connection is held");
+    assert_one_clean_event(&captured, "refresh while the connection is held");
+    let budget = Duration::from_millis(IMPATIENT.busy_timeout_ms);
+    assert!(
+        waited >= budget && waited < budget * 20,
+        "waited {waited:?}"
+    );
+
+    release.0.send(()).unwrap();
+    holder.join().unwrap().unwrap();
+    // Anything still running behind the 503 would have spent the token by now.
+    tokio::time::sleep(budget * 2).await;
+    let retried = api
+        .send(Method::POST, "/api/v1/auth/refresh", None, body)
+        .await;
+    assert_eq!(
+        retried.status,
+        StatusCode::OK,
+        "the token was never spent, so the retry is not a replay: {}",
+        retried.raw
+    );
 }
 
 #[tokio::test]

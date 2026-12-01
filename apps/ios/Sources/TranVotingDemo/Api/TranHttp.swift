@@ -70,6 +70,11 @@ struct TranHttp: Sendable {
     /// `TranRequestFailure`. A failure carries the fixed `LOG_EVENT` fields only, never a header or
     /// a body, so no token can reach a log or a report (REQ-SEC-014).
     func send(_ request: URLRequest) async throws -> Data {
+        try await exchange(request).data
+    }
+
+    /// `send`, with the answer's headers too (the config route's `ETag`, REQ-CFG-005).
+    func exchange(_ request: URLRequest) async throws -> (data: Data, response: HTTPURLResponse) {
         let traceId = request.value(forHTTPHeaderField: "traceparent").flatMap {
             parseTraceparentOffline(header: $0)?.traceId
         }
@@ -85,6 +90,6 @@ struct TranHttp: Sendable {
         let failure = (200..<300).contains(http.statusCode) ? nil : TranRequestFailure.rejected(http, body: data, traceId: traceId)
         if let signal = TranStandingSignal.from(http, failure: failure) { onStanding(signal) }
         if let failure { throw failure }
-        return data
+        return (data, http)
     }
 }

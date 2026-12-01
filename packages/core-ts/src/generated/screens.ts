@@ -67,6 +67,19 @@ export type ElementKind =
   | 'segmented'
   | 'progress';
 
+/** Standard WAI-ARIA role mapping to native accessibility APIs via Core-AAM (REQ-SCR-010). */
+export type AriaRole =
+  | 'textbox'
+  | 'button'
+  | 'link'
+  | 'status'
+  | 'alert'
+  | 'dialog'
+  | 'radiogroup'
+  | 'tablist'
+  | 'progressbar'
+  | 'generic';
+
 export type TouchClass = 'control' | 'primary' | 'none';
 
 export type Presence = 'always' | { readonly when: string };
@@ -84,7 +97,7 @@ export interface ExpectedMessage {
   readonly args: readonly MessageArg[];
 }
 
-/** The closed verb set (ADR-0038): session, api_reachable, api_unreachable, locale, theme, largest_text_scale, reduced_motion, permission, upgrade_required. */
+/** The closed verb set (ADR-0038): session, api_reachable, api_unreachable, locale, theme, largest_text_scale, reduced_motion, permission, upgrade_required, flag. */
 export type Given =
   | { readonly session: SessionKind }
   | 'api_reachable'
@@ -94,7 +107,8 @@ export type Given =
   | 'largest_text_scale'
   | 'reduced_motion'
   | { readonly permission: { readonly id: PermissionId; readonly status: PermissionStatus } }
-  | 'upgrade_required';
+  | 'upgrade_required'
+  | { readonly flag: { readonly id: string; readonly value: boolean } };
 
 /** tap, type, select, press_key, go_offline, go_online. `type` replaces the field's content. */
 export type When =
@@ -126,6 +140,8 @@ export interface Scenario {
 export interface ScreenElement {
   readonly id: ElementId;
   readonly kind: ElementKind;
+  readonly role: AriaRole;
+  readonly apg_pattern?: string;
   readonly label: TranStringKey;
   readonly touch: TouchClass;
   readonly presence: Presence;
@@ -161,6 +177,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "splash-progress",
         "kind": "progress",
+        "role": "progressbar",
+        "apg_pattern": "meter",
         "label": "common.loading",
         "touch": "none",
         "presence": "always",
@@ -204,6 +222,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "voter-branch-button",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "auth.continueAsVoter",
         "touch": "primary",
         "presence": "always",
@@ -216,6 +236,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "auditor-branch-button",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "auth.continueAsAuditor",
         "touch": "control",
         "presence": "always",
@@ -228,6 +250,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "skip-link",
         "kind": "button",
+        "role": "link",
+        "apg_pattern": "link",
         "label": "shell.skipToContent",
         "touch": "control",
         "presence": "always",
@@ -238,6 +262,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "language-picker",
         "kind": "segmented",
+        "role": "radiogroup",
+        "apg_pattern": "radio-group",
         "label": "shell.language.label",
         "touch": "control",
         "presence": "always",
@@ -328,6 +354,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "sign-out-button",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.signOut",
         "touch": "control",
         "presence": "always",
@@ -340,6 +368,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "delete-account-button",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.deleteAccount",
         "touch": "control",
         "presence": "always",
@@ -352,6 +382,7 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "role-badge",
         "kind": "text",
+        "role": "generic",
         "label": "common.role.label",
         "touch": "none",
         "presence": "always",
@@ -364,6 +395,7 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "age-field",
         "kind": "field",
+        "role": "textbox",
         "label": "eligibility.age.label",
         "touch": "control",
         "presence": "always",
@@ -376,6 +408,7 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "country-field",
         "kind": "field",
+        "role": "textbox",
         "label": "eligibility.country.label",
         "touch": "control",
         "presence": "always",
@@ -388,6 +421,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "use-location-button",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "eligibility.location.use",
         "touch": "control",
         "presence": "always",
@@ -399,6 +434,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "location-priming-continue",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.continueAction",
         "touch": "control",
         "presence": {
@@ -412,6 +449,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "location-priming-dismiss",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.notNow",
         "touch": "control",
         "presence": {
@@ -425,6 +464,7 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "location-settings-note",
         "kind": "text",
+        "role": "generic",
         "label": "eligibility.location.settingsNote",
         "touch": "none",
         "presence": {
@@ -438,6 +478,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "location-open-settings",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.openSettings",
         "touch": "control",
         "presence": {
@@ -451,6 +493,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "check-button",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "eligibility.checkOffline",
         "touch": "primary",
         "presence": "always",
@@ -463,6 +507,7 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "offline-result",
         "kind": "live_region",
+        "role": "status",
         "label": "eligibility.result.label",
         "touch": "none",
         "presence": "always",
@@ -475,6 +520,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "validation-message",
         "kind": "live_region",
+        "role": "alert",
+        "apg_pattern": "alert",
         "label": "eligibility.validation.label",
         "touch": "none",
         "presence": {
@@ -489,6 +536,7 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "verdict-source",
         "kind": "text",
+        "role": "generic",
         "label": "eligibility.result.source",
         "touch": "none",
         "presence": {
@@ -503,6 +551,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "notify-me-button",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "eligibility.notify.label",
         "touch": "control",
         "presence": {
@@ -516,6 +566,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "notify-priming-continue",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.continueAction",
         "touch": "control",
         "presence": {
@@ -529,6 +581,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "notify-priming-dismiss",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.notNow",
         "touch": "control",
         "presence": {
@@ -542,6 +596,7 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "notify-settings-note",
         "kind": "text",
+        "role": "generic",
         "label": "eligibility.notify.settingsNote",
         "touch": "none",
         "presence": {
@@ -555,6 +610,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "notify-open-settings",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.openSettings",
         "touch": "control",
         "presence": {
@@ -568,6 +625,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "theme-picker",
         "kind": "segmented",
+        "role": "radiogroup",
+        "apg_pattern": "radio-group",
         "label": "shell.theme.label",
         "touch": "control",
         "presence": "always",
@@ -580,6 +639,7 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "api-status",
         "kind": "live_region",
+        "role": "status",
         "label": "shell.status.label",
         "touch": "none",
         "presence": "always",
@@ -592,6 +652,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "offline-notice",
         "kind": "banner",
+        "role": "status",
+        "apg_pattern": "alert",
         "label": "eligibility.offlineNotice",
         "touch": "none",
         "presence": {
@@ -606,6 +668,7 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "toast",
         "kind": "toast",
+        "role": "status",
         "label": "common.notifications",
         "touch": "none",
         "presence": {
@@ -620,6 +683,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "toast-dismiss",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.dismiss",
         "touch": "control",
         "presence": {
@@ -634,6 +699,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "dialog-confirm",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.signOut",
         "touch": "control",
         "presence": {
@@ -648,6 +715,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "dialog-cancel",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.cancel",
         "touch": "control",
         "presence": {
@@ -662,6 +731,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "delete-account-confirm",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.deleteAccount",
         "touch": "control",
         "presence": {
@@ -676,6 +747,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "delete-account-cancel",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.cancel",
         "touch": "control",
         "presence": {
@@ -690,6 +763,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "update-button",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.update",
         "touch": "control",
         "presence": {
@@ -704,6 +779,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "skip-link",
         "kind": "button",
+        "role": "link",
+        "apg_pattern": "link",
         "label": "shell.skipToContent",
         "touch": "control",
         "presence": "always",
@@ -714,6 +791,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "language-picker",
         "kind": "segmented",
+        "role": "radiogroup",
+        "apg_pattern": "radio-group",
         "label": "shell.language.label",
         "touch": "control",
         "presence": "always",
@@ -724,6 +803,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "mode-switch",
         "kind": "segmented",
+        "role": "radiogroup",
+        "apg_pattern": "radio-group",
         "label": "eligibility.mode.legend",
         "touch": "control",
         "presence": "always",
@@ -835,60 +916,6 @@ export const SCREENS: readonly Screen[] = [
                 }
               ]
             }
-          }
-        ],
-        "within_ms": 4300
-      },
-      {
-        "name": "The reminder stays hidden until it is switched on",
-        "verifies": [
-          "REQ-CFG-007"
-        ],
-        "given": [
-          {
-            "session": "citizen_voter"
-          }
-        ],
-        "when": [
-          {
-            "type": {
-              "id": "age-field",
-              "text": "17"
-            }
-          },
-          {
-            "type": {
-              "id": "country-field",
-              "text": "US"
-            }
-          },
-          {
-            "tap": "check-button"
-          }
-        ],
-        "then": [
-          {
-            "text_is": {
-              "id": "offline-result",
-              "key": "eligibility.result.reasonBelow",
-              "args": [
-                {
-                  "name": "age",
-                  "value": "17"
-                },
-                {
-                  "name": "minimumAge",
-                  "value": "18"
-                },
-                {
-                  "name": "country",
-                  "value": "US"
-                }
-              ]
-            }
-          },
-          {
-            "missing": "notify-me-button"
           }
         ],
         "within_ms": 4300
@@ -1559,6 +1586,139 @@ export const SCREENS: readonly Screen[] = [
         "within_ms": 4300
       },
       {
+        "name": "The reminder stays hidden until it is switched on",
+        "verifies": [
+          "REQ-CFG-007"
+        ],
+        "given": [
+          {
+            "session": "citizen_voter"
+          },
+          {
+            "permission": {
+              "id": "notifications",
+              "status": "not_determined"
+            }
+          },
+          {
+            "flag": {
+              "id": "notify_me",
+              "value": false
+            }
+          }
+        ],
+        "when": [
+          {
+            "type": {
+              "id": "age-field",
+              "text": "17"
+            }
+          },
+          {
+            "type": {
+              "id": "country-field",
+              "text": "US"
+            }
+          },
+          {
+            "tap": "check-button"
+          }
+        ],
+        "then": [
+          {
+            "text_is": {
+              "id": "offline-result",
+              "key": "eligibility.result.reasonBelow",
+              "args": [
+                {
+                  "name": "age",
+                  "value": "17"
+                },
+                {
+                  "name": "minimumAge",
+                  "value": "18"
+                },
+                {
+                  "name": "country",
+                  "value": "US"
+                }
+              ]
+            }
+          },
+          {
+            "missing": "notify-me-button"
+          }
+        ],
+        "within_ms": 4300
+      },
+      {
+        "name": "The reminder shows once it is switched on",
+        "verifies": [
+          "REQ-CFG-007",
+          "REQ-PSH-008"
+        ],
+        "given": [
+          {
+            "session": "citizen_voter"
+          },
+          {
+            "permission": {
+              "id": "notifications",
+              "status": "not_determined"
+            }
+          },
+          {
+            "flag": {
+              "id": "notify_me",
+              "value": true
+            }
+          }
+        ],
+        "when": [
+          {
+            "type": {
+              "id": "age-field",
+              "text": "17"
+            }
+          },
+          {
+            "type": {
+              "id": "country-field",
+              "text": "US"
+            }
+          },
+          {
+            "tap": "check-button"
+          }
+        ],
+        "then": [
+          {
+            "text_is": {
+              "id": "offline-result",
+              "key": "eligibility.result.reasonBelow",
+              "args": [
+                {
+                  "name": "age",
+                  "value": "17"
+                },
+                {
+                  "name": "minimumAge",
+                  "value": "18"
+                },
+                {
+                  "name": "country",
+                  "value": "US"
+                }
+              ]
+            }
+          },
+          {
+            "exists": "notify-me-button"
+          }
+        ],
+        "within_ms": 4300
+      },
+      {
         "name": "Asking to be notified explains first",
         "verifies": [
           "REQ-PSH-008",
@@ -1572,6 +1732,12 @@ export const SCREENS: readonly Screen[] = [
             "permission": {
               "id": "notifications",
               "status": "not_determined"
+            }
+          },
+          {
+            "flag": {
+              "id": "notify_me",
+              "value": true
             }
           }
         ],
@@ -1642,6 +1808,12 @@ export const SCREENS: readonly Screen[] = [
             "permission": {
               "id": "notifications",
               "status": "denied_permanently"
+            }
+          },
+          {
+            "flag": {
+              "id": "notify_me",
+              "value": true
             }
           }
         ],
@@ -1865,6 +2037,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "sign-out-button",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.signOut",
         "touch": "control",
         "presence": "always",
@@ -1877,6 +2051,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "delete-account-button",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.deleteAccount",
         "touch": "control",
         "presence": "always",
@@ -1889,6 +2065,7 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "role-badge",
         "kind": "text",
+        "role": "generic",
         "label": "common.role.label",
         "touch": "none",
         "presence": "always",
@@ -1901,6 +2078,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "dialog-confirm",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.signOut",
         "touch": "control",
         "presence": {
@@ -1915,6 +2094,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "dialog-cancel",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.cancel",
         "touch": "control",
         "presence": {
@@ -1929,6 +2110,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "delete-account-confirm",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.deleteAccount",
         "touch": "control",
         "presence": {
@@ -1943,6 +2126,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "delete-account-cancel",
         "kind": "button",
+        "role": "button",
+        "apg_pattern": "button",
         "label": "common.cancel",
         "touch": "control",
         "presence": {
@@ -1957,6 +2142,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "skip-link",
         "kind": "button",
+        "role": "link",
+        "apg_pattern": "link",
         "label": "shell.skipToContent",
         "touch": "control",
         "presence": "always",
@@ -1967,6 +2154,8 @@ export const SCREENS: readonly Screen[] = [
       {
         "id": "language-picker",
         "kind": "segmented",
+        "role": "radiogroup",
+        "apg_pattern": "radio-group",
         "label": "shell.language.label",
         "touch": "control",
         "presence": "always",

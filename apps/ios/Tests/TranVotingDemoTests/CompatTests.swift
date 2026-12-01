@@ -224,7 +224,7 @@ final class CompatTests: XCTestCase {
         case .validateSession:
             let outcome = await session.validate()
             XCTAssertEqual(outcome, .valid, "\(endpoint)")
-        case .signIn, .refresh, .signOut, .deleteAccount, .registerDevice, .unregisterDevice:
+        case .signIn, .refresh, .signOut, .deleteAccount, .registerDevice, .unregisterDevice, .getConfig:
             XCTFail("\(endpoint): its body is decoded (appReads) or it answers 204 with none")
         }
     }

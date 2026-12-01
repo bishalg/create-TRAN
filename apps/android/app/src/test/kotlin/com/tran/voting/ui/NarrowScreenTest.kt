@@ -3,6 +3,7 @@ package com.tran.voting.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -26,6 +27,7 @@ import com.tran.voting.generated.labelRes
 import com.tran.voting.parity.VoteEligibilityParityTest
 import com.tran.voting.permissions.StagedPermissionGateway
 import com.tran.voting.push.stagedPushGateway
+import com.tran.voting.testing.ConfigFixtures
 import com.tran.voting.testing.FakeApis
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -169,10 +171,13 @@ class NarrowScreenTest {
     @Test
     fun `REQ-PSH-008 the notify control and its Settings note fit at the largest text scale`() {
         largestText {
+            val api = remember { FakeApis.healthy() }
             NavigationCoordinator(
-                api = FakeApis.healthy(),
+                api = api,
                 permissions = StagedPermissionGateway(TranPermissionStatus.DENIED_PERMANENTLY),
                 push = stagedPushGateway(TranPermissionId.NOTIFICATIONS),
+                // The reminder ships dark: switched on here (REQ-CFG-007).
+                config = remember { ConfigFixtures.store(api) },
             )
         }
         compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(ScreenContract.Eligibility.checkButton)).fetchSemanticsNodes().isNotEmpty() }

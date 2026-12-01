@@ -6,10 +6,11 @@ import XCTest
 /// - the app builds a request in one place (`TranHttp.request`) and only from a `TranEndpoint`, and
 ///   no other file names a path (source scan below; `versioning-guards.test.ts` bans literals);
 /// - every case of `TranEndpoint` is one manifest entry, and every public call of the API client,
-///   the session client and the push registration runs here on a recording transport: what it
-///   sent (method, path, `X-Tran-Client`, bearer or refresh token, body) must equal its entry, and
-///   a request no entry lists fails;
-/// - `reads` equals the fields the app's decoders ask for, found by decoding with a probe.
+///   the session client, the push registration and the remote config store runs here on a
+///   recording transport: what it sent (method, path, `X-Tran-Client`, bearer or refresh token,
+///   body) must equal its entry, and a request no entry lists fails;
+/// - `reads` equals the fields the app's decoders ask for, found by decoding with a probe; an
+///   object the app reads whole (the config's `flags` and `client`) is one `object` field.
 /// `pnpm release` copies the manifest to `<version>.json`; `client_replay_test.rs` replays both.
 @MainActor
 final class ClientManifestTests: XCTestCase {
@@ -137,6 +138,12 @@ final class ClientManifestTests: XCTestCase {
             ("registerDevice", { _ = await push.sync() }),
             ("unregisterDevice", { await push.signOut() }),
         ]
+        // The remote config store, built as the app builds it: its own `TranHttp` on the same base.
+        let config = RemoteConfigStore(
+            userDefaults: defaults,
+            http: TranHttp(baseUrl: base, session: SessionStubProtocol.session(), client: client, onStanding: { _ in }),
+            installationId: { store.installationId })
+        calls += [("getConfig", { _ = await config.refresh() })]
 
         let listed = Set(try manifest().requests.map(\.name))
         var sent: [String: Sent] = [:]
@@ -182,8 +189,10 @@ final class ClientManifestTests: XCTestCase {
         let decoded: [String: [String: String]] = [
             "signIn": try ReadProbe.reads(TranSessionClient.TokenPair.self),
             "refresh": try ReadProbe.reads(TranSessionClient.TokenPair.self),
+            "getConfig": try ReadProbe.reads(RemoteConfigStore.Answer.self),
         ]
         XCTAssertEqual(decoded["signIn"]?["user.role"], "string", "the probe sees nested fields")
+        XCTAssertEqual(decoded["getConfig"]?["flags"], "object", "an object read as a whole is one field")
         for entry in try manifest().requests {
             XCTAssertEqual(entry.reads, decoded[entry.name] ?? [:], "\(entry.name): reads")
         }
@@ -300,7 +309,9 @@ private struct ProbeContainer<Key: CodingKey>: KeyedDecodingContainerProtocol {
     func decode(_ type: UInt64.Type, forKey key: Key) throws -> UInt64 { read(key, "number", 0) }
 
     func decode<T: Decodable>(_ type: T.Type, forKey key: Key) throws -> T {
-        try T(from: ProbeDecoder(probe: probe, codingPath: codingPath + [key]))
+        // An object the app reads whole, its members by name at run time (the config's flags).
+        if T.self == RemoteConfigStore.WireObject.self { probe.record(codingPath + [key], "object") }
+        return try T(from: ProbeDecoder(probe: probe, codingPath: codingPath + [key]))
     }
 
     func nestedContainer<NestedKey: CodingKey>(

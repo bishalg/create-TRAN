@@ -135,6 +135,20 @@
       },
       "status": 204,
       "reads": {}
+    },
+    {
+      "name": "getConfig",
+      "method": "GET",
+      "path": "/api/v1/config",
+      "headers": {
+        "X-Tran-Client": "web/{version}"
+      },
+      "status": 200,
+      "reads": {
+        "config_version": "number",
+        "flags": "object",
+        "client": "object"
+      }
     }
   ]
 }

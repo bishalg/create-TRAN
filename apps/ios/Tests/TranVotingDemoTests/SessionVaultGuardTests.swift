@@ -59,9 +59,8 @@ final class SessionVaultGuardTests: XCTestCase {
             "defaults.set(NSNumber(value: registration.registeredAtUnixS), forKey: Self.registeredAtKey)",
         ],
         "Api/RemoteConfigStore.swift": [
-            "userDefaults.set(payloadData, forKey: storageKey)",
-            "userDefaults.set(data, forKey: storageKey)",
-            "userDefaults.set(etag, forKey: etagKey)",
+            "defaults.set(record, forKey: Self.storageKey)",
+            "defaults.set(etag, forKey: Self.etagKey)",
         ],
         "Api/TranUpdateCenter.swift": [
             #"defaults.set(offer.recommendedVersion ?? "", forKey: Self.dismissedKey)"#

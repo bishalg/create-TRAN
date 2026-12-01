@@ -23,6 +23,9 @@ const PREFERENCE_MODULES: Record<string, string> = {
   [THEME_MODULE]: 'the chosen colour theme (REQ-WEB-014)',
   'apps/web/src/shared/lib/updatePrompt.ts':
     'the recommended version the update prompt was dismissed for (REQ-VER-010)',
+  'apps/web/src/shared/lib/remoteConfig.ts':
+    'the last public configuration answer and the random id the rollout bucket is derived from, ' +
+    'which is never sent (REQ-CFG-005, REQ-CFG-006, REQ-CFG-010)',
 };
 
 const STORAGE = /\b(localStorage|sessionStorage|indexedDB|cookieStore)\b|document\.cookie/g;

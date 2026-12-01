@@ -16,4 +16,16 @@ public enum Flags {
         return number.boolValue
     }
 
+    /// Every flag, typed (REQ-CFG-005): a `live` flag from the latest values, any other from the
+    /// values at launch.
+    public static func read(launch: [String: Any]?, latest: [String: Any]?) -> FlagsCatalogue {
+        FlagsCatalogue(
+            notifyMe: notifyMe(from: latest)
+        )
+    }
+}
+
+/// Every flag's value, typed: what a screen reads from the remote config store.
+public struct FlagsCatalogue: Equatable, Sendable {
+    public let notifyMe: Bool
 }

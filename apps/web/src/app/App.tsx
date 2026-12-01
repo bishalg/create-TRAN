@@ -4,6 +4,7 @@ import {
   t,
   type AppDestination,
   type AuthSession,
+  type RemoteConfigStore,
   type StandingSignal,
   type UserRole,
   resolveDestination,
@@ -11,6 +12,7 @@ import {
 import { EligibilityPage } from '../features/eligibility/EligibilityPage.js';
 import { AuthWelcomePage } from '../features/auth/AuthWelcomePage.js';
 import { AuditorPage } from '../features/auditor/AuditorPage.js';
+import { useRemoteConfig } from '../shared/api/useRemoteConfig.js';
 import { useSession } from '../shared/api/useSession.js';
 import { type UseTranApiOptions, useTranApi } from '../shared/api/useTranApi.js';
 import { CrashBoundary } from '../shared/feedback/CrashBoundary.js';
@@ -32,6 +34,11 @@ export interface AppProps {
   loading?: { indicatorDelayMs: number };
   /** Tests inject this; "Update" reloads the page into the newest build (REQ-VER-009, 010). */
   reload?: () => void;
+  /**
+   * The page's remote configuration, made once by `main.tsx` (spec 029). Without one nothing is
+   * fetched and every flag is its default.
+   */
+  remoteConfig?: RemoteConfigStore;
 }
 
 const reloadPage = () => window.location.reload();
@@ -58,6 +65,7 @@ function Shell({
   retry,
   loading,
   reload = reloadPage,
+  remoteConfig,
   preferences: { locale, setLocale, theme, setTheme },
 }: AppProps & { preferences: ReturnType<typeof usePreferences> }) {
   const feedback = useFeedback();
@@ -73,6 +81,7 @@ function Shell({
     []
   );
   useUpdatePrompt(standing, feedback, reload);
+  useRemoteConfig(remoteConfig, onStanding);
   const api = useTranApi({ feedback, retry, onStanding });
   const apiState: ApiState = api.isLoading
     ? 'checking'

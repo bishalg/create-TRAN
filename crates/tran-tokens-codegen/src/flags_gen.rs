@@ -162,7 +162,7 @@ fn render_flags_ts_for(flags: &[FlagDefinition]) -> String {
     out.push_str("/**\n * Every flag, typed: a `live` flag from the latest values, any other from the values at launch\n * (REQ-CFG-005).\n */\nexport function readFlags(launch: FlagValues, latest: FlagValues): FlagsCatalogue {\n  return {\n");
     for flag in flags {
         let camel = camel_case(flag.id);
-        let source = if flag.live { "latest" } else { "launch" };
+        let source = source(flag);
         out.push_str(&format!("    {camel}: FLAGS.{camel}.get({source}),\n"));
     }
     out.push_str("  };\n}\n");
@@ -202,8 +202,34 @@ fn render_flags_swift_for(flags: &[FlagDefinition]) -> String {
             body = swift_read(flag, &camel),
         ));
     }
+    out.push_str("    /// Every flag, typed (REQ-CFG-005): a `live` flag from the latest values, any other from the\n    /// values at launch.\n    public static func read(launch: [String: Any]?, latest: [String: Any]?) -> FlagsCatalogue {\n        FlagsCatalogue(\n");
+    let args: Vec<String> = flags
+        .iter()
+        .map(|flag| {
+            let camel = camel_case(flag.id);
+            format!("            {camel}: {camel}(from: {})", source(flag))
+        })
+        .collect();
+    out.push_str(&args.join(",\n"));
+    out.push_str("\n        )\n    }\n}\n\n/// Every flag's value, typed: what a screen reads from the remote config store.\npublic struct FlagsCatalogue: Equatable, Sendable {\n");
+    for flag in flags {
+        out.push_str(&format!(
+            "    public let {}: {}\n",
+            camel_case(flag.id),
+            swift_type(flag.flag_type)
+        ));
+    }
     out.push_str("}\n");
     out
+}
+
+/// Which values a flag is read from: the latest for a `live` flag, else those at launch.
+fn source(flag: &FlagDefinition) -> &'static str {
+    if flag.live {
+        "latest"
+    } else {
+        "launch"
+    }
 }
 
 /// The Kotlin accessor body: org.json yields `Int` or `Long` (or a decimal) for a number.
@@ -240,7 +266,23 @@ fn render_flags_kotlin_for(package: &str, flags: &[FlagDefinition]) -> String {
             body = kotlin_read(flag, &screaming),
         ));
     }
-    out.push_str("}\n");
+    out.push_str("    /** Every flag, typed (REQ-CFG-005): a `live` flag from the latest values, any other from the values at launch. */\n    fun read(launch: Map<String, Any?>?, latest: Map<String, Any?>?): FlagsCatalogue = FlagsCatalogue(\n");
+    for flag in flags {
+        out.push_str(&format!(
+            "        {camel} = {camel}({src}),\n",
+            camel = camel_case(flag.id),
+            src = source(flag)
+        ));
+    }
+    out.push_str("    )\n}\n\n/** Every flag's value, typed: what a screen reads from the remote config store. */\ndata class FlagsCatalogue(\n");
+    for flag in flags {
+        out.push_str(&format!(
+            "    val {}: {},\n",
+            camel_case(flag.id),
+            kotlin_type(flag.flag_type)
+        ));
+    }
+    out.push_str(")\n");
     out
 }
 
@@ -341,6 +383,22 @@ mod tests {
         assert!(kotlin.contains("const val NOTIFY_ME_ID: String = \"notify_me\""));
         assert!(kotlin.contains("fun notifyMe(flags: Map<String, Any?>?): Boolean"));
         assert!(kotlin.contains("return if (value is Boolean) value else NOTIFY_ME_DEFAULT"));
+    }
+
+    #[test]
+    fn native_readers_take_live_flags_from_the_latest_values() {
+        // Verifies: REQ-CFG-001 REQ-CFG-005
+        let swift = render_flags_swift_for(&sample());
+        assert!(swift.contains("public static func read(launch: [String: Any]?, latest: [String: Any]?) -> FlagsCatalogue {"));
+        assert!(swift.contains("            maxItems: maxItems(from: launch),\n            bannerText: bannerText(from: latest)\n        )"));
+        assert!(swift.contains("public struct FlagsCatalogue: Equatable, Sendable {\n    public let maxItems: Int64\n    public let bannerText: String\n}"));
+        let kotlin = render_flags_kotlin_for("p", &sample());
+        assert!(kotlin.contains("fun read(launch: Map<String, Any?>?, latest: Map<String, Any?>?): FlagsCatalogue = FlagsCatalogue(\n        maxItems = maxItems(launch),\n        bannerText = bannerText(latest),\n    )"));
+        assert!(kotlin.contains(
+            "data class FlagsCatalogue(\n    val maxItems: Long,\n    val bannerText: String,\n)"
+        ));
+        assert!(render_flags_swift().contains("notifyMe: notifyMe(from: latest)"));
+        assert!(render_flags_kotlin("p").contains("notifyMe = notifyMe(latest),"));
     }
 
     #[test]

@@ -27,12 +27,17 @@ fn destination_name<S: Serializer>(
     serializer.serialize_str(destination.as_str())
 }
 
-/// A named part of a screen a person or a test can address.
+/// A named part of a screen a person or a test can address (REQ-SCR-001, REQ-SCR-010).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Element {
     /// Kebab-case; the one name behind `data-testid`, `accessibilityIdentifier` and `testTag`.
     pub id: &'static str,
     pub kind: ElementKind,
+    /// Standard WAI-ARIA role mapping to native accessibility APIs via Core-AAM (REQ-SCR-010).
+    pub role: AriaRole,
+    /// Optional WAI-ARIA APG pattern reference (e.g. "button", "dialog", "radio-group", "link").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub apg_pattern: Option<&'static str>,
     /// Locale key of the element's accessible name. For an element that carries changing content
     /// (a text, a live region, a banner, a toast) it names that content: "Role", then the role.
     pub label: &'static str,
@@ -44,6 +49,19 @@ pub struct Element {
 }
 
 impl Element {
+    /// Overrides the element's WAI-ARIA role.
+    pub const fn with_role(self, role: AriaRole) -> Self {
+        Self { role, ..self }
+    }
+
+    /// Specifies or overrides the element's WAI-ARIA APG pattern.
+    pub const fn with_pattern(self, apg_pattern: &'static str) -> Self {
+        Self {
+            apg_pattern: Some(apg_pattern),
+            ..self
+        }
+    }
+
     /// The same element, offered only on `platforms`. The catalogue says why beside each use.
     pub const fn only(self, platforms: &'static [Platform]) -> Self {
         Self { platforms, ..self }
@@ -51,6 +69,53 @@ impl Element {
 
     pub fn is_on(&self, platform: Platform) -> bool {
         self.platforms.contains(&platform)
+    }
+}
+
+/// Standard WAI-ARIA role (ADR-0054, REQ-SCR-010).
+/// Maps directly to native accessibility APIs via W3C Core Accessibility API Mappings (Core-AAM 1.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AriaRole {
+    Textbox,
+    Button,
+    Link,
+    Status,
+    Alert,
+    Dialog,
+    Radiogroup,
+    Tablist,
+    Progressbar,
+    Generic,
+}
+
+impl AriaRole {
+    pub const ALL: [Self; 10] = [
+        Self::Textbox,
+        Self::Button,
+        Self::Link,
+        Self::Status,
+        Self::Alert,
+        Self::Dialog,
+        Self::Radiogroup,
+        Self::Tablist,
+        Self::Progressbar,
+        Self::Generic,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Textbox => "textbox",
+            Self::Button => "button",
+            Self::Link => "link",
+            Self::Status => "status",
+            Self::Alert => "alert",
+            Self::Dialog => "dialog",
+            Self::Radiogroup => "radiogroup",
+            Self::Tablist => "tablist",
+            Self::Progressbar => "progressbar",
+            Self::Generic => "generic",
+        }
     }
 }
 
@@ -95,15 +160,52 @@ impl ElementKind {
             Self::Progress => "progress",
         }
     }
+
+    /// Default WAI-ARIA role for this element kind (REQ-SCR-010).
+    /// Note: `Banner` defaults to `AriaRole::Status`, as an in-page feedback notice
+    /// is an ARIA status region rather than the ARIA `banner` landmark (<header>).
+    pub const fn default_role(self) -> AriaRole {
+        match self {
+            Self::Field => AriaRole::Textbox,
+            Self::Button => AriaRole::Button,
+            Self::Text => AriaRole::Generic,
+            Self::LiveRegion => AriaRole::Status,
+            Self::Banner => AriaRole::Status,
+            Self::Toast => AriaRole::Status,
+            Self::Dialog => AriaRole::Dialog,
+            Self::Segmented => AriaRole::Radiogroup,
+            Self::Progress => AriaRole::Progressbar,
+        }
+    }
+
+    /// Default WAI-ARIA Authoring Practices Guide (APG) pattern name, if standardized.
+    pub const fn default_pattern(self) -> Option<&'static str> {
+        match self {
+            Self::Button => Some("button"),
+            Self::Banner => Some("alert"),
+            Self::Dialog => Some("dialog"),
+            Self::Segmented => Some("radio-group"),
+            Self::Progress => Some("meter"),
+            Self::Field | Self::Text | Self::LiveRegion | Self::Toast => None,
+        }
+    }
 }
 
-/// Which touch minimum an element resolves to on each platform (REQ-SCR-007).
+/// Which touch minimum an element resolves to on each platform (REQ-SCR-007, REQ-SCR-011).
+///
+/// Baseline minimums cite:
+/// - WCAG 2.2 Success Criterion 2.5.8 (Target Size Minimum: 24×24 CSS px)
+/// - WCAG 2.2 Success Criterion 2.5.5 (Target Size Enhanced: 44×44 CSS px)
+/// - Apple Human Interface Guidelines: 44×44 pt
+/// - Google Material Design 3: 48×48 dp
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TouchClass {
     /// Something a person operates: the platform's control minimum.
+    /// Cites WCAG 2.2 SC 2.5.8 (24 CSS px on web), Apple HIG (44 pt on iOS), Material 3 (48 dp on Android).
     Control,
-    /// The screen's main action: the platform's primary-action minimum (larger on the web).
+    /// The screen's main action: primary-action minimum (44 CSS px on web, 44 pt iOS, 48 dp Android).
+    /// Cites WCAG 2.2 SC 2.5.5 (Target Size Enhanced: 44 CSS px).
     Primary,
     /// Not operable; no minimum.
     None,
@@ -166,6 +268,14 @@ pub enum Given {
     /// is on screen (the minimum is raised while the app is open), every product route answers
     /// `426 client.upgrade_required` in the envelope; health still answers.
     UpgradeRequired,
+    /// The stored remote configuration sets boolean flag `id` (a catalogue id, `flags.rs`) to
+    /// `value` (spec 029, REQ-CFG-007). Native only: the interpreters seed the app's remote config
+    /// store with a stored answer, the record a real fetch leaves, so the app reads it at launch
+    /// exactly as it would after a fetch; no fetch is made to stage it.
+    Flag {
+        id: &'static str,
+        value: bool,
+    },
 }
 
 /// What the person does. A closed set (ADR-0038).
@@ -215,7 +325,7 @@ pub enum Then {
 }
 
 impl Given {
-    pub const VERBS: [&'static str; 9] = [
+    pub const VERBS: [&'static str; 10] = [
         "session",
         "api_reachable",
         "api_unreachable",
@@ -225,6 +335,7 @@ impl Given {
         "reduced_motion",
         "permission",
         "upgrade_required",
+        "flag",
     ];
 
     pub fn verb(self) -> &'static str {
@@ -238,14 +349,16 @@ impl Given {
             Self::ReducedMotion => Self::VERBS[6],
             Self::Permission { .. } => Self::VERBS[7],
             Self::UpgradeRequired => Self::VERBS[8],
+            Self::Flag { .. } => Self::VERBS[9],
         }
     }
 
     /// The platforms that can stage the given: a permission status only natively, because the
-    /// web asks for no permission (REQ-PRV-007).
+    /// web asks for no permission (REQ-PRV-007); a flag only natively, because the one flag guards
+    /// a native-only control and the web interpreter has no step to seed its store.
     pub fn platforms(self) -> &'static [Platform] {
         match self {
-            Self::Permission { .. } => &[Platform::Ios, Platform::Android],
+            Self::Permission { .. } | Self::Flag { .. } => &[Platform::Ios, Platform::Android],
             _ => &Platform::ALL,
         }
     }

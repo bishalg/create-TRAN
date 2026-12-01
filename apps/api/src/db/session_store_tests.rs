@@ -208,6 +208,103 @@ fn pruning_removes_expired_digests_and_sessions_past_their_refresh_lifetime() {
     assert_eq!(rotate(&store, 103, 4, 2_001), Rotation::Rotated(voter()));
 }
 
+/// `n` sessions whose access and refresh digests expired at 0 s, and a stale device each.
+fn backlog(db: &Database, n: u32) {
+    exec(
+        db,
+        &format!(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {n}) \
+             INSERT INTO sessions (id, user_id, role, transport) \
+             SELECT i, 'u' || i, 'citizen_voter', 'body' FROM n;
+             INSERT INTO access_tokens (digest, session_id, expires_at) \
+             SELECT CAST(printf('a%031d', id) AS BLOB), id, 0 FROM sessions;
+             INSERT INTO refresh_tokens (digest, session_id, expires_at) \
+             SELECT CAST(printf('r%031d', id) AS BLOB), id, 0 FROM sessions;
+             INSERT INTO device_registrations (installation_id, user_id, session_id, platform, \
+             environment, push_token, locale, app_version, marketing, refreshed_at) \
+             SELECT 'i' || id, user_id, id, 'ios', 'sandbox', 't' || id, 'en', '1.0.0', 0, 0 \
+             FROM sessions;"
+        ),
+    );
+}
+
+// Verifies: REQ-DB-009 — a backlog larger than one batch goes whole, and is counted.
+#[test]
+fn a_backlog_larger_than_one_batch_is_pruned_whole_and_counted() {
+    let (store, devices, db) = store();
+    backlog(&db, 2_500);
+    assert_eq!(
+        store.prune(t(1)).unwrap(),
+        SessionsPruned {
+            sessions: 2_500,
+            tokens: 5_000
+        }
+    );
+    assert_eq!(devices.prune(t(1)), Ok(2_500));
+    for table in [
+        "sessions",
+        "access_tokens",
+        "refresh_tokens",
+        "device_registrations",
+    ] {
+        assert_eq!(count(&db, table), 0, "{table}");
+    }
+}
+
+// Verifies: REQ-DB-008 REQ-DB-009 — a prune lets work that queued meanwhile go between batches.
+#[test]
+fn other_work_has_the_connection_between_two_prune_batches() {
+    use crate::db::gate::tests::until_queued;
+    use crate::db::{DbPolicy, Location, DB_POLICY};
+    use std::sync::mpsc::channel;
+
+    let db = Database::open(
+        &Location::Memory,
+        &DbPolicy {
+            prune_batch_rows: 2,
+            ..DB_POLICY
+        },
+    )
+    .unwrap();
+    db.migrate().unwrap();
+    backlog(&db, 6);
+    let (held, release) = (channel::<()>(), channel::<()>());
+    let holder = {
+        let (db, held, release) = (db.clone(), held.0, release.1);
+        std::thread::spawn(move || {
+            db.with_connection(|_| {
+                held.send(()).unwrap();
+                release.recv().unwrap();
+            })
+        })
+    };
+    held.1.recv().unwrap();
+    let pruner = {
+        let store = SqlSessionStore::new(db.clone());
+        std::thread::spawn(move || store.prune(t(1)))
+    };
+    until_queued(&db.gate, 2);
+    let reader = {
+        let db = db.clone();
+        std::thread::spawn(move || count(&db, "access_tokens"))
+    };
+    until_queued(&db.gate, 3);
+    release.0.send(()).unwrap();
+    holder.join().unwrap().unwrap();
+    assert_eq!(
+        reader.join().unwrap(),
+        4,
+        "it went right after the first batch"
+    );
+    assert_eq!(
+        pruner.join().unwrap(),
+        Ok(SessionsPruned {
+            sessions: 6,
+            tokens: 12
+        })
+    );
+}
+
 // Verifies: REQ-DB-006
 #[test]
 fn a_rotation_that_fails_part_way_changes_nothing() {

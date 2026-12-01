@@ -128,7 +128,6 @@ impl AppState {
     pub fn from_config(config: &AppConfig) -> Self {
         let trusted = config.trusted_proxies().unwrap_or_default();
         let rate_policy = config.rate_policy().unwrap_or(RATE_POLICY);
-        let sessions = Sessions::in_memory();
         let config_source: Arc<dyn ConfigSource> = Arc::new(FileConfigSource::new(
             config.remote_config_path.as_ref().map(PathBuf::from),
             Arc::new(SystemClock),
@@ -145,10 +144,8 @@ impl AppState {
                 Arc::from(trusted),
                 rate_policy,
             ),
-            sessions,
-            eraser: Arc::new(SessionsOnly),
-            push_providers: Arc::new(PushProviders::off()),
             config_source,
+            // One fresh in-memory database, from `new`: [`crate::run_server`] replaces it.
             ..Self::new()
         }
     }

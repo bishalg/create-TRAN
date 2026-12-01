@@ -53,6 +53,8 @@ final class ScreenContractUITests: XCTestCase {
     private var largestText = false
     /// `permission=status` pairs the `permission` given stages in the app's fake gateway.
     private var permissions: [String] = []
+    /// The flag values the `flag` given stages in the remote config store's storage.
+    private var flags: [String: Bool] = [:]
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -126,8 +128,25 @@ final class ScreenContractUITests: XCTestCase {
                 return
             }
             permissions.append("\(permission)=\(status)")
+        case "flag":
+            // Only a declared flag, typed as the generated catalogue types it (REQ-CFG-001).
+            guard step.flag == Flags.notifyMeId, let value = step.value, ["on", "off"].contains(value) else {
+                XCTFail("\(scenario.name) › \(step.title): unknown flag or value")
+                return
+            }
+            flags[Flags.notifyMeId] = value == "on"
         default: XCTFail("\(scenario.name) › \(step.title): unknown given")
         }
+    }
+
+    /// The `flag` given, staged the way the app keeps a configuration: a stored record in the
+    /// remote config store's `UserDefaults` key (`RemoteConfigStore.storageKey`), read by the real
+    /// store at launch. A launch argument fills `UserDefaults`' argument domain, and a property-list
+    /// `<hex>` value reads back as the record's bytes, so no app code knows about the test. The
+    /// record carries no `schema`, which the reader takes as the first release's (REQ-DB-011).
+    private static func storedConfig(_ flags: [String: Bool]) -> [String] {
+        let record = try! JSONSerialization.data(withJSONObject: ["flags": flags])
+        return ["-tran.remote_config", "<" + record.map { String(format: "%02x", $0) }.joined() + ">"]
     }
 
     /// Opens the app in the scenario's given state, before the first `When` or `Then`, so the
@@ -142,8 +161,16 @@ final class ScreenContractUITests: XCTestCase {
         if !permissions.isEmpty { app.launchArguments += ["-TranPermission", permissions.joined(separator: ",")] }
         // The refused port fails at once; the debug ATS exception still allows loopback.
         if apiUnreachable { app.launchArguments += ["-TranApiBaseUrl", "http://127.0.0.1:1"] }
-        // The debug transport stub answers as an API that no longer serves this version (`TranApiStub`).
-        if upgradeRequired { app.launchArguments += ["-TranApiStub", "upgrade_required"] }
+        // Debug transport stubs (`TranApiStub`): an API that no longer serves this version; and a
+        // config route that answers "not modified", so the launch and foreground fetches keep the
+        // seeded flag whatever API is running.
+        var stubs: [String] = []
+        if upgradeRequired { stubs.append("upgrade_required") }
+        if !flags.isEmpty {
+            app.launchArguments += Self.storedConfig(flags)
+            stubs.append("config_kept")
+        }
+        if !stubs.isEmpty { app.launchArguments += ["-TranApiStub", stubs.joined(separator: ",")] }
         app.launchArguments += ["-AppleLanguages", "(\(locale))", "-AppleLocale", locale]
         if let theme { app.launchArguments += ["-TranTheme", theme] }
         if largestText {

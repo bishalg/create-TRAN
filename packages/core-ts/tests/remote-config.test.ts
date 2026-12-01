@@ -6,8 +6,10 @@ import {
   CONFIG_PATH,
   MemoryConfigStorage,
   RemoteConfigStore,
+  type RemoteConfigStoreOptions,
   STORAGE_KEY_CONFIG,
   STORED_RECORD_SCHEMAS,
+  thresholdSignal,
 } from '../src/index.js';
 
 const BASE = 'http://api.example';
@@ -317,5 +319,76 @@ describe('a flag read at launch keeps its value for the run (REQ-CFG-005)', () =
     });
     await store.fetchInBackground();
     expect(store.flags).toEqual({ launch: { notify_me: false }, latest: { notify_me: true } });
+  });
+});
+
+describe('the bucket may still be on its way (REQ-CFG-006)', () => {
+  const headersOf = async (bucket: RemoteConfigStoreOptions<unknown>['bucket']) => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => answer(config({})));
+    await new RemoteConfigStore({
+      baseUrl: BASE,
+      fetch: fetch as unknown as typeof globalThis.fetch,
+      bucket,
+    }).fetchInBackground();
+    return new Headers(fetch.mock.calls[0]![1].headers);
+  };
+
+  it('waits for a bucket being derived and sends it', async () => {
+    expect((await headersOf(Promise.resolve(7))).get(BUCKET_HEADER)).toBe('7');
+  });
+
+  it.each([
+    ['none could be derived', () => Promise.resolve(null)],
+    ['deriving it failed', () => Promise.reject(new Error('no crypto'))],
+  ])('sends no bucket when %s, outside every partial rollout', async (_n, bucket) => {
+    expect((await headersOf(bucket())).has(BUCKET_HEADER)).toBe(false);
+  });
+});
+
+describe('the config request is traced like every other call (REQ-OBS-010)', () => {
+  it('starts a new trace for each fetch', async () => {
+    const parents: (string | null)[] = [];
+    const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+      parents.push(new Headers(init.headers).get('traceparent'));
+      return answer(config({}));
+    });
+    const store = new RemoteConfigStore({
+      baseUrl: BASE,
+      fetch: fetch as unknown as typeof globalThis.fetch,
+    });
+    await store.fetchInBackground();
+    await store.fetchInBackground();
+    for (const parent of parents) expect(parent).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
+    expect(parents[0]!.slice(3, 35)).not.toBe(parents[1]!.slice(3, 35));
+  });
+});
+
+describe('the thresholds say what the 426 and the update header say (REQ-CFG-008)', () => {
+  const thresholds = (minimum_version: string | null, recommended_version: string | null) => ({
+    minimum_version,
+    recommended_version,
+  });
+
+  it('a version below the minimum must update', () => {
+    expect(thresholdSignal('web/1.0.0', thresholds('1.2.0', '1.4.0'))).toEqual({
+      standing: 'upgrade_required',
+      recommendedVersion: null,
+    });
+  });
+
+  it('a version below the recommended one is offered the update, naming it', () => {
+    expect(thresholdSignal('web/1.3.0', thresholds('1.2.0', '1.4.0'))).toEqual({
+      standing: 'update_recommended',
+      recommendedVersion: '1.4.0',
+    });
+  });
+
+  it.each([
+    ['a current version', 'web/1.4.0', thresholds('1.2.0', '1.4.0')],
+    ['no thresholds', 'web/1.0.0', thresholds(null, null)],
+    ['an unknown client', 'nonsense', thresholds('1.2.0', '1.4.0')],
+    ['no client header', undefined, thresholds('1.2.0', '1.4.0')],
+  ])('%s says nothing', (_n, client, given) => {
+    expect(thresholdSignal(client, given)).toBeNull();
   });
 });

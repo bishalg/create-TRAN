@@ -6,6 +6,7 @@ import SwiftUI
 /// Verifies: REQ-ACC-004 REQ-ACC-005 REQ-ACC-006
 /// Verifies: REQ-PSH-009 REQ-PSH-011 REQ-PSH-013
 /// Verifies: REQ-VER-009 REQ-VER-010
+/// Verifies: REQ-CFG-005 REQ-CFG-008
 struct NavigationCoordinatorView: View {
     @State private var session: AuthSession
     @State private var isBootstrapping: Bool
@@ -27,6 +28,8 @@ struct NavigationCoordinatorView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// What the API said about this version: the blocking screen or the prompt (spec 028).
     @State private var updates = TranUpdateCenter.shared
+    /// What the server has switched on (spec 029), made once by the app.
+    @Environment(RemoteConfigStore.self) private var config
     /// The prompt already on screen, so one offer opens one dialog.
     @State private var presentedOffer: UUID?
     @Environment(\.openURL) private var openURL
@@ -105,9 +108,14 @@ struct NavigationCoordinatorView: View {
                 onOpened: openedFromNotification,
                 onForeground: { TranNotificationHandling.arrivedInForeground(feedback) })
         }
+        // Remote configuration (REQ-CFG-005): fetched in the background at launch and on every
+        // return to the foreground; no screen waits for it, and a failure shows nothing.
+        .task { await config.refresh() }
         // Back in the foreground: the permission may have changed in Settings (REQ-PSH-009).
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await push.sync() } }
+            guard phase == .active else { return }
+            Task { await push.sync() }
+            Task { await config.refresh() }
         }
         .environment(feedback)
         .environment(deletion)

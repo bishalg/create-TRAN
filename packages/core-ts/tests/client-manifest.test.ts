@@ -1,7 +1,8 @@
-// Verifies: REQ-VER-003 REQ-VER-004
+// Verifies: REQ-VER-003 REQ-VER-004 REQ-CFG-006
 /**
  * `fixtures/contract/clients/web/current.json` is what the web client sends and reads, and it
- * cannot drift from the code: every public call of the session client and the API client runs
+ * cannot drift from the code: every public call of the session client and the API client, and the
+ * remote config store's one request (`getConfig`, spec 029), runs
  * against a fake server that answers with the real contract snapshots, and what it sent (method,
  * path, `X-Tran-Client`, credentials, body) and what its schema requires must equal the manifest.
  * `pnpm release` copies the manifest to `<version>.json`; `client_replay_test.rs` replays both.
@@ -10,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   HealthReportSchema,
+  RemoteConfigResponseSchema,
   SessionTokenSchema,
   SessionUserSchema,
   SessionClient,
@@ -18,7 +20,8 @@ import {
 } from '@tran/api';
 import type { ZodType } from 'zod';
 import { createSessionClient, TranApiClient } from '../src/client.js';
-import { CLIENT_HEADER } from '../src/compat.js';
+import { CLIENT_HEADER, clientFetch } from '../src/compat.js';
+import { RemoteConfigStore } from '../src/remote-config.js';
 
 const fixture = (path: string) =>
   JSON.parse(readFileSync(new URL(`../../../fixtures/contract/${path}`, import.meta.url), 'utf8'));
@@ -49,6 +52,7 @@ const SCHEMAS: Record<string, ZodType | null> = {
   whoAmI: SessionUserSchema,
   signOut: null,
   deleteAccount: null,
+  getConfig: RemoteConfigResponseSchema,
 };
 
 /** Every required field of `schema`, by dotted path (`components[].name`), with its JSON type. */
@@ -56,13 +60,18 @@ function requiredFields(schema: ZodType, path = ''): Record<string, string> {
   const def = (schema as unknown as { _zod: { def: Record<string, unknown> } })._zod.def;
   const join = (key: string) => (path ? `${path}.${key}` : key);
   switch (def.type) {
-    case 'object':
-      return Object.assign(
+    case 'object': {
+      const fields = Object.assign(
         {},
         ...Object.entries(def.shape as Record<string, ZodType>).map(([key, field]) =>
           requiredFields(field, join(key))
         )
       );
+      // A required object whose fields are all optional is still read: it must be there.
+      return Object.keys(fields).length > 0 || !path ? fields : { [path]: 'object' };
+    }
+    case 'record':
+      return { [path]: 'object' };
     case 'array':
       return requiredFields(def.element as ZodType, `${path}[]`);
     case 'optional':
@@ -85,6 +94,8 @@ interface Sent {
   credentials: RequestCredentials | undefined;
   bearer: boolean;
   body: unknown;
+  /** Every header name sent, lower case. */
+  headerNames: string[];
 }
 
 /** The route template a concrete path stands for. */
@@ -102,6 +113,7 @@ function fakeServer(sent: Sent[]): typeof fetch {
       client: headers[CLIENT_HEADER],
       credentials: init?.credentials,
       bearer: 'Authorization' in headers,
+      headerNames: Object.keys(headers).map((name) => name.toLowerCase()),
       body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
     });
     const answer = snapshots.find(
@@ -134,6 +146,16 @@ async function record(): Promise<Map<string, Sent>> {
     ['whoAmI', () => session.whoAmI()],
     ['signOut', () => session.signOut()],
     ['deleteAccount', async () => (await session.signIn('citizen_voter'), session.deleteAccount())],
+    // The store as the web builds it: the same client-naming fetch, a bucket, never an identity.
+    [
+      'getConfig',
+      () =>
+        new RemoteConfigStore({
+          baseUrl: options.baseUrl,
+          fetch: clientFetch(options.fetchFn, { client: options.client }),
+          bucket: 42,
+        }).fetchInBackground(),
+    ],
   ];
   const byName = new Map<string, Sent>();
   for (const [name, call] of calls) {
@@ -143,11 +165,15 @@ async function record(): Promise<Map<string, Sent>> {
   return byName;
 }
 
-/** Public calls of the two clients; plumbing (`fetch`, `withHeaders`) makes no request of its own. */
+/**
+ * Public calls of the two clients, plumbing (`fetch`, `withHeaders`) aside, which make no request
+ * of their own; and the remote config store's single request, which its `fetchInBackground` makes.
+ */
 const publicCalls = () =>
   [SessionClient.prototype, TranApiClient.prototype]
     .flatMap((proto) => Object.getOwnPropertyNames(proto))
     .filter((name) => !['constructor', 'fetch', 'withHeaders', 'request', 'user'].includes(name))
+    .concat('getConfig')
     .sort();
 
 describe('the web client manifest matches the client code (REQ-VER-003)', () => {
@@ -174,5 +200,13 @@ describe('the web client manifest matches the client code (REQ-VER-003)', () => 
       expect(actual.body, entry.name).toEqual(entry.body);
       expect(entry.reads, entry.name).toEqual(reads(SCHEMAS[entry.name]!));
     }
+  });
+
+  it('[REQ-CFG-006] the config request carries a bucket and nothing that identifies the device', async () => {
+    const sent = (await record()).get('getConfig')!;
+    expect(sent.credentials).toBe('omit');
+    expect(sent.headerNames.sort()).toEqual(
+      [CLIENT_HEADER, 'X-Tran-Bucket', 'traceparent'].map((h) => h.toLowerCase()).sort()
+    );
   });
 });

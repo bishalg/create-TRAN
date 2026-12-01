@@ -64,28 +64,34 @@ Each client MUST start with compiled defaults or the last configuration it store
 and on return to the foreground (with `If-None-Match`), and store the answer. No screen may block on the fetch, and a
 failed fetch MUST leave the stored configuration in use and show nothing. A flag read at launch keeps its value for
 the whole run; a `live` flag changes as soon as a fetch brings a new value.
-**Verified by:** `packages/core-ts/tests/remote-config.test.ts`, `RemoteConfigTests.swift`, `RemoteConfigTest.kt`.
+**Verified by:** `packages/core-ts/tests/remote-config.test.ts`, `apps/web/src/app/App.remoteConfig.test.tsx` (load and
+`visibilitychange` fetches, failure shows nothing), `RemoteConfigTests.swift` (real store over the `TranHttp` stub),
+`RemoteConfigTest.kt`.
 
 ### REQ-CFG-006 [verified] The bucket is derived on the device and reveals nothing
 
 The bucket MUST be computed by one Rust function from the installation id (REQ-PSH-010; the web creates its own random
 id in local storage for this purpose only) and sent as `X-Tran-Bucket`. The installation id itself MUST NOT be sent to
 the config route.
-**Verified by:** the fixture on every platform; the remote-config client tests.
+**Verified by:** `fixtures/flags.json` buckets in `apps/web/src/shared/lib/remoteConfig.test.ts`,
+`RemoteConfigTests.swift` and `RemoteConfigTest.kt`, each asserting the id is never sent;
+`packages/core-ts/tests/client-manifest.test.ts`.
 
 ### REQ-CFG-007 [verified] The reminder ships dark and has a kill switch
 
 `notify_me` MUST be a boolean, `live` flag whose default is `false`. `notify-me-button` (REQ-PSH-008) MUST be shown
 only when the flag is `true`, push is available and the verdict is "not yet eligible". Turning the flag off in the
 source MUST hide the control on the next fetch without a release.
-**Verified by:** the platform tests; scenario "The reminder stays hidden until it is switched on".
+**Verified by:** `NotifyMeFlagTests.swift`, the Android control tests, and the twin scenarios "The reminder stays
+hidden until it is switched on" / "The reminder shows once it is switched on" (native screen contract).
 
 ### REQ-CFG-008 [verified] Configuration carries the client thresholds
 
 The `client` object MUST carry the same minimum and recommended versions as REQ-VER-005 and REQ-VER-006 for the
 caller's platform. A client MUST act on them exactly as on the `426` and the header (blocking screen, dismissible
 prompt), so an app learns it is outdated at launch, before its first product call.
-**Verified by:** `config_test.rs`; the platform tests.
+**Verified by:** `config_test.rs`; `apps/web/src/app/App.remoteConfig.test.tsx`, `packages/core-ts/tests/remote-config.test.ts`
+(`thresholdSignal`), `RemoteConfigTests.swift`, `RemoteConfigTest.kt`.
 
 ### REQ-CFG-009 [verified] Stale flags fail a check
 

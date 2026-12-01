@@ -9,6 +9,12 @@
 //! Two processes may migrate at once: each migration takes SQLite's write lock first
 //! (`BEGIN IMMEDIATE`) and re-reads what is applied under it, so the second process finds the
 //! migration done and moves on.
+//!
+//! Foreign keys are off while a migration runs and checked before it commits: SQLite's table
+//! rebuild (create the new table, copy, drop the old, rename) would otherwise delete every child
+//! row through `ON DELETE CASCADE` when the old table is dropped. `PRAGMA foreign_keys` does
+//! nothing inside a transaction, so the runner sets it around each one, and a migration that
+//! leaves a row pointing at a missing parent is rolled back whole (docs/PERSISTENCE.md).
 
 use rusqlite::{Connection, ErrorCode, TransactionBehavior};
 use sha2::{Digest, Sha256};
@@ -90,6 +96,11 @@ pub enum MigrationError {
          without gaps"
     )]
     Gap(usize),
+    #[error(
+        "migration {0} would leave rows whose parent row is missing (foreign key check); it was \
+         rolled back"
+    )]
+    Dangling(&'static str),
     #[error("migration {file} failed and was rolled back (SQLite {code:?})")]
     Failed {
         file: &'static str,
@@ -218,11 +229,29 @@ pub fn migrate_with(db: &Database, migrations: &[Migration]) -> Result<usize, Mi
         }
         Ok(applied_here)
     })
+    .map_err(MigrationError::from)
+    .and_then(std::convert::identity)
 }
 
-/// In one transaction that holds the write lock: re-reads what is applied, then applies and
-/// records the first pending migration. `false` when none is pending.
+/// Applies the first pending migration with foreign keys off, and switches them back on whatever
+/// happened. `false` when none is pending.
 fn apply_next(
+    connection: &mut Connection,
+    migrations: &[Migration],
+) -> Result<bool, MigrationError> {
+    let applied = connection
+        .pragma_update(None, "foreign_keys", false)
+        .map_err(MigrationError::from)
+        .and_then(|()| apply_in_transaction(connection, migrations));
+    let restored = connection
+        .pragma_update(None, "foreign_keys", true)
+        .map_err(MigrationError::from);
+    applied.and_then(|applied| restored.map(|()| applied))
+}
+
+/// In one transaction that holds the write lock: re-reads what is applied, then applies the first
+/// pending migration, checks that no row points at a missing parent, and records it.
+fn apply_in_transaction(
     connection: &mut Connection,
     migrations: &[Migration],
 ) -> Result<bool, MigrationError> {
@@ -244,6 +273,12 @@ fn apply_next(
             file: next.file,
             code: error.sqlite_error_code(),
         })?;
+    let dangling = transaction
+        .prepare("PRAGMA foreign_key_check")
+        .and_then(|mut check| check.exists([]))?;
+    if dangling {
+        return Err(MigrationError::Dangling(next.file));
+    }
     transaction
         .execute(
             "INSERT INTO schema_migrations (version, name, checksum) VALUES (?1, ?2, ?3)",
@@ -428,6 +463,81 @@ mod tests {
         let gap = status_of(&db, &both).unwrap_err();
         assert_eq!(gap, MigrationError::Gap(1));
         assert!(gap.to_string().contains("skipped migration 0001"));
+    }
+
+    const FAMILY: (&str, &str) = (
+        "0001_family",
+        "CREATE TABLE parents (id INTEGER PRIMARY KEY, name TEXT);
+         CREATE TABLE children (
+             id INTEGER PRIMARY KEY,
+             parent_id INTEGER NOT NULL REFERENCES parents (id) ON DELETE CASCADE
+         );
+         INSERT INTO parents VALUES (1, 'a');
+         INSERT INTO children VALUES (10, 1);",
+    );
+
+    fn foreign_keys_on(db: &Database) -> bool {
+        db.read(|c| c.query_row("PRAGMA foreign_keys", [], |r| r.get(0)))
+            .unwrap()
+    }
+
+    // Verifies: REQ-DB-002 — the table rebuild of docs/PERSISTENCE.md keeps every child row.
+    #[test]
+    fn rebuilding_a_parent_table_keeps_its_children() {
+        let db = empty();
+        let rebuild = checked(&[
+            FAMILY,
+            (
+                "0002_rebuild_parents",
+                "CREATE TABLE parents_new (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '');
+                 INSERT INTO parents_new (id, name) SELECT id, coalesce(name, '') FROM parents;
+                 DROP TABLE parents;
+                 ALTER TABLE parents_new RENAME TO parents;",
+            ),
+        ])
+        .unwrap();
+        assert_eq!(migrate_with(&db, &rebuild), Ok(2));
+        assert_eq!(crate::db::tests::count(&db, "children"), 1, "no cascade");
+        assert!(foreign_keys_on(&db), "switched back on");
+        let orphan = db.write(|tx| tx.execute("INSERT INTO children VALUES (11, 404)", []));
+        assert_eq!(orphan, Err(StoreError::Failed), "the reference still holds");
+    }
+
+    // Verifies: REQ-DB-002 — a migration that leaves a child without its parent is refused whole.
+    #[test]
+    fn a_migration_that_leaves_a_dangling_reference_is_rolled_back() {
+        let db = empty();
+        let dangling = checked(&[
+            FAMILY,
+            (
+                "0002_orphan",
+                "CREATE TABLE extra (x); DELETE FROM parents;",
+            ),
+        ])
+        .unwrap();
+        let error = migrate_with(&db, &dangling).unwrap_err();
+        assert_eq!(error, MigrationError::Dangling("0002_orphan"));
+        assert!(error.to_string().contains("rolled back"), "{error}");
+        assert_eq!(status_of(&db, &dangling).unwrap().applied, 1);
+        assert_eq!(
+            crate::db::tests::count(&db, "parents"),
+            1,
+            "nothing applied"
+        );
+        assert!(foreign_keys_on(&db), "switched back on after the refusal");
+
+        let mismatched = checked(&[(
+            "0001_mismatch",
+            "CREATE TABLE p (x INTEGER); CREATE TABLE c (y REFERENCES p (x));",
+        )])
+        .unwrap();
+        let fresh = empty();
+        assert_eq!(
+            migrate_with(&fresh, &mismatched),
+            Err(MigrationError::Store(StoreError::Failed)),
+            "a reference to a column that is not unique cannot be checked"
+        );
+        assert!(foreign_keys_on(&fresh));
     }
 
     // Verifies: REQ-DB-003

@@ -33,7 +33,12 @@ Migrations MUST be files `apps/api/migrations/NNNN_<name>.sql`, embedded in the 
 transaction, and recorded in a `schema_migrations` table with a checksum. Start-up MUST refuse to serve when an applied
 migration's checksum differs from the embedded file, when the database holds a migration the binary does not know (a
 newer schema than this version understands is reported, not "fixed"), or when numbers have a gap or a duplicate.
-**Verified by:** `apps/api/tests/migrations_test.rs`.
+A migration MUST run with foreign keys off, so a table rebuild never cascades into child rows, and MUST be rolled back
+whole when it leaves a row whose parent is missing (`PRAGMA foreign_key_check`); foreign keys are on again afterwards,
+whatever happened. Migration files are checked out with LF line endings (`.gitattributes`), so a checksum never
+changes with the platform.
+**Verified by:** `apps/api/tests/migrations_test.rs`; the runner's unit tests in `apps/api/src/db/migrate.rs`
+(`rebuilding_a_parent_table_keeps_its_children`, `a_migration_that_leaves_a_dangling_reference_is_rolled_back`).
 
 ### REQ-DB-003 [verified] Migrating is a deliberate step, separate from serving
 
@@ -41,7 +46,13 @@ newer schema than this version understands is reported, not "fixed"), or when nu
 and change nothing. The server MUST apply pending migrations at start-up only when `MIGRATE_ON_START` is `true` (the
 default in `development` and `test`); in any other environment it MUST refuse to start with pending migrations and say
 to run `api migrate`. Two processes migrating at once MUST NOT both apply the same migration.
-**Verified by:** `migrations_test.rs`.
+Only `api migrate` and a server in `development` or `test` MAY create a missing database, and `api migrate` MUST say
+when it did. `api migrate --check`, `api prune` and a server in any other environment MUST NOT create one: a missing
+database is a non-zero answer that names `DATABASE_URL`, never its value. `api check-config` MUST NOT create one either;
+it passes and says that `api migrate` will create it, because a first deploy checks the configuration before it
+migrates. A created folder is `0700` and the file `0600` on Unix (it holds push tokens and token digests).
+**Verified by:** `migrations_test.rs`; `only_create_makes_a_file_and_it_is_readable_by_its_owner_only` in
+`apps/api/src/db/mod.rs`.
 
 ### REQ-DB-004 [verified] The schema is a reviewed snapshot
 
@@ -53,9 +64,16 @@ MUST fail when they differ, so a schema change always shows as a readable diff i
 
 A migration MUST be usable by the previous release's code (expand, then contract). `pnpm migrations:check` MUST fail on
 a migration that drops or renames a table or column, adds a `NOT NULL` column without a default, or tightens a
-constraint, unless the file carries `-- contract: <reason and the release that stopped using it>`; and it MUST fail
-when a migration that has already been released (present at the last release tag) is changed or removed.
-**Verified by:** `tooling/migrations/migrations.test.mjs`.
+constraint, unless the file carries the line `-- contract: after vX.Y.Z: <reason>` (exactly that form: the release
+that stopped using the old shape, then why); on a migration that controls the transaction or the connection (`BEGIN`,
+`COMMIT`, `END`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`, `PRAGMA`, `VACUUM`, `ATTACH`, `DETACH`), which only the runner
+may do; and when a shipped migration is changed or removed. Shipped means present at the last `v*` tag once there is
+one. Before the first tag it means already on `origin/dev`: a pull request compares with where it left its base
+branch, a push to `dev` with the commit before the push (CI passes it as `MIGRATIONS_BASE`), and a local run on `dev`
+with the parent of HEAD; with neither a tag nor `origin/dev` nothing is compared, and the command says so. The check
+runs in `pnpm check:quick` and in CI.
+**Verified by:** `tooling/migrations/migrations.test.mjs` (`pnpm migrations:check`), including scratch repositories
+for the pull-request, push, tag and no-upstream cases.
 
 ### REQ-DB-006 [verified] Operations that must happen together happen in one transaction
 
@@ -72,24 +90,32 @@ a replay (REQ-SEC-010). Two concurrent registrations of one push token MUST leav
 
 ### REQ-DB-008 [verified] Database work never blocks the request runtime, and is bounded
 
-Store calls MUST NOT block the async executor, MUST wait at most `DB_POLICY.busy_timeout_ms` for a lock, and a store
-failure MUST answer `503 server.unavailable` in the envelope with one logged event, never a panic and never the SQL
-text. SQLite MUST run with write-ahead logging and foreign keys enforced.
-**Verified by:** `apps/api/tests/store_failure_test.rs`.
+Store calls MUST NOT block the async executor, and MUST wait at most `DB_POLICY.busy_timeout_ms`, counted from when
+the request asked for them, for this process's connection and another process's lock together; a call that runs out
+MUST answer busy before any of its work starts, so no work runs behind a request that gave up. Calls take the
+connection in the order they asked for it. A store failure MUST answer `503 server.unavailable` in the envelope with
+one logged event, never a panic and never the SQL text. SQLite MUST run with write-ahead logging and foreign keys
+enforced.
+**Verified by:** `apps/api/tests/store_failure_test.rs` (another process's lock, and this process's connection held:
+`a_request_that_cannot_have_the_connection_in_time_answers_503_and_changes_nothing`); the unit tests of
+`apps/api/src/db/gate.rs` and `apps/api/src/db/mod.rs`.
 
 ### REQ-DB-009 [verified] Expired data is removed on a schedule
 
 Sessions past their refresh lifetime, spent tokens older than the refresh lifetime and stale device registrations
 (REQ-PSH-005) MUST be deleted by a prune task that runs on an interval from `DB_POLICY` and on the injected clock.
-`api prune` MUST run it once. The task MUST log how many rows it removed and nothing about them.
-**Verified by:** `apps/api/tests/prune_test.rs`.
+`api prune` MUST run it once. The task MUST log how many rows it removed and nothing about them. It MUST delete in
+batches of at most `DB_POLICY.prune_batch_rows`, each its own transaction, so work that queued meanwhile has the
+connection between two batches.
+**Verified by:** `apps/api/tests/prune_test.rs`; `a_backlog_larger_than_one_batch_is_pruned_whole_and_counted` and
+`other_work_has_the_connection_between_two_prune_batches` in `apps/api/src/db/session_store_tests.rs`.
 
 ### REQ-DB-010 [verified] The database holds no more than it needs
 
 The schema MUST store token digests, never tokens (REQ-SEC-006); MUST NOT store anything the API does not read back;
 and every column MUST be listed, with its purpose and retention, in the table of `docs/PERSISTENCE.md`. A test MUST
 fail when the snapshot has a column the table does not list.
-**Verified by:** `tooling/migrations/migrations.test.mjs`.
+**Verified by:** `tooling/migrations/migrations.test.mjs` (`pnpm migrations:check`, in `check:quick` and CI).
 
 ## The clients
 

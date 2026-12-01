@@ -16,13 +16,15 @@ enum TranEndpoint: String, CaseIterable, Sendable {
     case deleteAccount
     case registerDevice
     case unregisterDevice
+    /// The remote configuration for this client and bucket (spec 029, REQ-CFG-002).
+    case getConfig
 
     /// What `{installation_id}` stands for in a device path, as the manifest spells it.
     static let installationIdPlaceholder = "{installation_id}"
 
     var method: String {
         switch self {
-        case .checkHealth, .validateSession: return "GET"
+        case .checkHealth, .validateSession, .getConfig: return "GET"
         case .confirmEligibility, .signIn, .refresh, .signOut: return "POST"
         case .deleteAccount, .unregisterDevice: return "DELETE"
         case .registerDevice: return "PUT"
@@ -38,6 +40,7 @@ enum TranEndpoint: String, CaseIterable, Sendable {
         case .refresh: return ApiContract.basePath + "/auth/refresh"
         case .signOut: return ApiContract.basePath + "/auth/sign-out"
         case .deleteAccount: return ApiContract.basePath + "/account"
+        case .getConfig: return ApiContract.basePath + "/config"
         case .registerDevice, .unregisterDevice:
             return ApiContract.basePath + "/devices/" + Self.installationIdPlaceholder
         }

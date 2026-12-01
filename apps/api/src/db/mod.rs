@@ -6,22 +6,24 @@
 //!
 //! Store calls are synchronous, so a transaction is a straight line of code. They never run on the
 //! async executor: request code reaches them through [`off_runtime`] (tokio's blocking pool), via
-//! [`crate::sessions::Sessions::blocking`] (REQ-DB-008). One connection behind a mutex is the single
-//! writer inside a process; between processes SQLite's own lock decides, and every write
-//! transaction takes it up front (`BEGIN IMMEDIATE`) and waits at most
-//! [`DbPolicy::busy_timeout_ms`] for it.
+//! [`crate::sessions::Sessions::blocking`] (REQ-DB-008). One connection is the single writer inside
+//! a process: a call waits for its turn on it in order ([`gate`]); between processes SQLite's own
+//! lock decides, and every write transaction takes it up front (`BEGIN IMMEDIATE`). Both waits
+//! together last at most [`DbPolicy::busy_timeout_ms`], counted from when the work was asked for;
+//! a call that runs out of it answers [`StoreError::Busy`] before any of its work starts.
 
 pub mod device_store;
+mod gate;
 pub mod migrate;
 pub mod prune;
 pub mod session_store;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
-use rusqlite::{Connection, ErrorCode, Transaction, TransactionBehavior};
+use rusqlite::{Connection, ErrorCode, OpenFlags, Transaction, TransactionBehavior};
 use rust_core::feedback::SERVER_DEADLINE_MS;
 
 use crate::error::ApiError;
@@ -33,19 +35,24 @@ pub use session_store::SqlSessionStore;
 /// How the database is used: numbers with a test, not literals in code (REQ-DB-008).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DbPolicy {
-    /// The longest a statement waits for another connection's lock before the store answers
-    /// [`StoreError::Busy`]. Below the request deadline, so a locked database answers `503` from the
-    /// store, not from the deadline.
+    /// The longest a store call waits, from when it was asked for, for its turn on this process's
+    /// connection and then for another process's lock, before it answers [`StoreError::Busy`]
+    /// without doing anything. Below the request deadline, so a busy database answers `503` from
+    /// the store, not from the deadline, and no work runs behind a request that gave up.
     pub busy_timeout_ms: u64,
     /// How often the server deletes expired rows ([`prune`]).
     pub prune_interval_seconds: u64,
+    /// The most rows one prune transaction deletes. Each batch is its own short turn on the
+    /// connection, so a large backlog never holds it for long.
+    pub prune_batch_rows: u32,
 }
 
 /// The sample's settings. One connection per process: SQLite has one writer, so a pool would only
-/// move the queue from this mutex into SQLite's lock.
+/// move the queue from this process's turns into SQLite's lock.
 pub const DB_POLICY: DbPolicy = DbPolicy {
     busy_timeout_ms: 2_000,
     prune_interval_seconds: 60 * 60,
+    prune_batch_rows: 1_000,
 };
 
 const _: () = assert!(DB_POLICY.busy_timeout_ms < SERVER_DEADLINE_MS);
@@ -74,6 +81,14 @@ pub enum Location {
 }
 
 impl Location {
+    /// Whether there is a database to open: always for memory, else whether the file exists.
+    pub fn exists(&self) -> bool {
+        match self {
+            Self::Memory => true,
+            Self::File(path) => path.exists(),
+        }
+    }
+
     /// Reads `DATABASE_URL`. The error never repeats the value: it may carry a password.
     pub fn parse(url: Option<&Secret>) -> Result<Self, String> {
         let Some(url) = url else {
@@ -122,21 +137,29 @@ impl From<StoreError> for ApiError {
 }
 
 /// Runs `work` on tokio's blocking pool, so a store call never stalls the request runtime
-/// (REQ-DB-008). A panic inside it answers [`StoreError::Failed`].
+/// (REQ-DB-008). Its store calls count their budget from now, so time spent queued in the pool is
+/// part of it ([`gate`]). A panic inside it answers [`StoreError::Failed`].
 pub async fn off_runtime<T, E>(work: impl FnOnce() -> Result<T, E> + Send + 'static) -> Result<T, E>
 where
     T: Send + 'static,
     E: From<StoreError> + Send + 'static,
 {
-    tokio::task::spawn_blocking(work)
-        .await
-        .unwrap_or_else(|_| Err(StoreError::Failed.into()))
+    let asked = Instant::now();
+    tokio::task::spawn_blocking(move || {
+        let _asked = gate::AskedAt::set(asked);
+        work()
+    })
+    .await
+    .unwrap_or_else(|_| Err(StoreError::Failed.into()))
 }
 
-/// A database connection with the settings of [`DB_POLICY`]. Cloning shares the connection.
+/// A database connection with the settings of its [`DbPolicy`]. Cloning shares the connection and
+/// its queue.
 #[derive(Clone)]
 pub struct Database {
     connection: Arc<Mutex<Connection>>,
+    gate: Arc<gate::Gate>,
+    policy: DbPolicy,
 }
 
 impl std::fmt::Debug for Database {
@@ -146,20 +169,41 @@ impl std::fmt::Debug for Database {
 }
 
 impl Database {
-    /// Opens `location` without migrating it. A file database runs with write-ahead logging, and
-    /// every database enforces foreign keys. The parent directory of a file is created.
+    /// Opens the database at `location`, which must exist, without migrating it: a missing file is
+    /// [`StoreError::Failed`] and nothing is created. A file database runs with write-ahead logging,
+    /// and every database enforces foreign keys.
     pub fn open(location: &Location, policy: &DbPolicy) -> Result<Self, StoreError> {
         let opened = match location {
             Location::Memory => Connection::open_in_memory(),
-            Location::File(path) => open_file(path),
+            Location::File(path) => Connection::open_with_flags(
+                path,
+                OpenFlags::SQLITE_OPEN_READ_WRITE
+                    | OpenFlags::SQLITE_OPEN_URI
+                    | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            ),
         };
         let file = matches!(location, Location::File(_));
         opened
             .and_then(|connection| configure(connection, file, policy))
             .map(|connection| Self {
                 connection: Arc::new(Mutex::new(connection)),
+                gate: Arc::default(),
+                policy: *policy,
             })
             .map_err(StoreError::from)
+    }
+
+    /// Opens the database at `location` as [`Database::open`] does, first creating a missing file
+    /// and its folders: only `api migrate` and local development do. On Unix a folder it creates is
+    /// `0700` and the file `0600` (SQLite gives its `-wal` and `-shm` files the same), because it
+    /// holds push tokens and token digests.
+    pub fn create(location: &Location, policy: &DbPolicy) -> Result<Self, StoreError> {
+        match location {
+            Location::File(path) if !path.exists() => create_file(path),
+            _ => Ok(()),
+        }
+        .map_err(|_| StoreError::Failed)
+        .and_then(|()| Self::open(location, policy))
     }
 
     /// A fresh, migrated in-memory database: what every test and [`crate::state::AppState::new`]
@@ -178,16 +222,38 @@ impl Database {
         database
     }
 
+    /// The policy this database was opened with.
+    pub fn policy(&self) -> &DbPolicy {
+        &self.policy
+    }
+
+    /// Runs `work` with the connection once it is this caller's turn ([`gate`]): the migration
+    /// runner's own transactions, and a test that holds the connection. [`StoreError::Busy`],
+    /// without running `work`, when the turn does not come within the budget; SQLite then waits for
+    /// another process's lock only for what is left of it.
+    pub fn with_connection<T>(
+        &self,
+        work: impl FnOnce(&mut Connection) -> T,
+    ) -> Result<T, StoreError> {
+        let deadline = gate::asked() + self.policy.busy_timeout();
+        let _turn = self.gate.enter(deadline)?;
+        let mut connection = self
+            .connection
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        connection
+            .busy_timeout(deadline.saturating_duration_since(Instant::now()))
+            .map(|()| work(&mut connection))
+            .map_err(StoreError::from)
+    }
+
     /// Runs `work` on the connection, without a transaction: for reads.
     pub(crate) fn read<T>(
         &self,
         work: impl FnOnce(&Connection) -> rusqlite::Result<T>,
     ) -> Result<T, StoreError> {
-        let connection = self
-            .connection
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        work(&connection).map_err(StoreError::from)
+        self.with_connection(|connection| work(connection))
+            .and_then(|result| result.map_err(StoreError::from))
     }
 
     /// Runs `work` in one transaction that holds the write lock from its first statement
@@ -196,25 +262,30 @@ impl Database {
         &self,
         work: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<T>,
     ) -> Result<T, StoreError> {
-        let mut connection = self
-            .connection
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .and_then(|transaction| {
-                work(&transaction).and_then(|value| transaction.commit().map(|()| value))
-            })
-            .map_err(StoreError::from)
+        self.with_connection(|connection| {
+            connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .and_then(|transaction| {
+                    work(&transaction).and_then(|value| transaction.commit().map(|()| value))
+                })
+        })
+        .and_then(|result| result.map_err(StoreError::from))
     }
 
-    /// Runs `work` with the connection itself, for the migration runner's own transactions.
-    pub(crate) fn with_connection<T>(&self, work: impl FnOnce(&mut Connection) -> T) -> T {
-        let mut connection = self
-            .connection
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        work(&mut connection)
+    /// Runs `batch` (which deletes at most the given number of rows and says how many it deleted)
+    /// as one [`Database::write`] after another, each its own short turn, until one deletes
+    /// nothing; returns the total (REQ-DB-009).
+    pub(crate) fn delete_in_batches(
+        &self,
+        batch: impl Fn(&Transaction<'_>, u32) -> rusqlite::Result<usize>,
+    ) -> Result<usize, StoreError> {
+        let mut total = 0;
+        loop {
+            match self.write(|transaction| batch(transaction, self.policy.prune_batch_rows))? {
+                0 => return Ok(total),
+                removed => total += removed,
+            }
+        }
     }
 }
 
@@ -254,10 +325,22 @@ pub(crate) fn rows<T>(
     })
 }
 
-fn open_file(path: &Path) -> rusqlite::Result<Connection> {
-    // A folder that cannot be made shows as the open failing just below.
-    let _ = path.parent().map(std::fs::create_dir_all);
-    Connection::open(path)
+/// Creates the empty file at `path`, and its missing folders, readable by this user only.
+fn create_file(path: &Path) -> std::io::Result<()> {
+    let mut folders = std::fs::DirBuilder::new();
+    let mut file = std::fs::OpenOptions::new();
+    file.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+        folders.mode(0o700);
+        file.mode(0o600);
+    }
+    path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .map_or(Ok(()), |parent| folders.recursive(true).create(parent))
+        .and_then(|()| file.open(path))
+        .map(drop)
 }
 
 /// An instant as stored: Unix microseconds, UTC.
@@ -337,7 +420,9 @@ pub(crate) mod tests {
 
     /// Runs `sql` on the database's own connection: a test's way to break or inspect it.
     pub(crate) fn exec(db: &Database, sql: &str) {
-        db.with_connection(|c| c.execute_batch(sql)).unwrap();
+        db.with_connection(|c| c.execute_batch(sql))
+            .unwrap()
+            .unwrap();
     }
 
     pub(crate) fn count(db: &Database, table: &str) -> i64 {
@@ -350,6 +435,64 @@ pub(crate) mod tests {
     fn the_policy_bounds_every_wait_below_the_request_deadline() {
         assert_eq!(DB_POLICY.busy_timeout(), Duration::from_secs(2));
         assert_eq!(DB_POLICY.prune_interval(), Duration::from_secs(3_600));
+        assert_eq!(DB_POLICY.prune_batch_rows, 1_000);
+        assert_eq!(Database::in_memory().policy(), &DB_POLICY);
+    }
+
+    // Verifies: REQ-DB-008 — a store call that cannot have the connection within its budget
+    // answers busy before doing anything, and its budget counts from when it was asked for.
+    #[test]
+    fn a_call_that_cannot_have_the_connection_in_time_is_busy_and_does_nothing() {
+        let policy = DbPolicy {
+            busy_timeout_ms: 50,
+            ..DB_POLICY
+        };
+        let db = Database::open(&Location::Memory, &policy).unwrap();
+        db.migrate().unwrap();
+        let insert = |db: &Database| {
+            db.write(|tx| {
+                tx.execute(
+                    "INSERT INTO sessions (user_id, role, transport) \
+                     VALUES ('u', 'citizen_voter', 'body')",
+                    [],
+                )
+            })
+        };
+        let (held, release) = (
+            std::sync::mpsc::channel::<()>(),
+            std::sync::mpsc::channel::<()>(),
+        );
+        let holder = {
+            let (db, held, release) = (db.clone(), held.0, release.1);
+            std::thread::spawn(move || {
+                db.with_connection(|_| {
+                    held.send(()).unwrap();
+                    release.recv().unwrap();
+                })
+            })
+        };
+        held.1.recv().unwrap();
+        let started = std::time::Instant::now();
+        assert_eq!(insert(&db), Err(StoreError::Busy));
+        let sessions =
+            |c: &Connection| c.query_row("SELECT count(*) FROM sessions", [], |r| r.get(0));
+        assert_eq!(db.read(sessions), Err::<i64, _>(StoreError::Busy));
+        let waited = started.elapsed();
+        assert!(waited >= Duration::from_millis(100), "{waited:?}");
+        assert!(waited < Duration::from_secs(2), "{waited:?}");
+        release.0.send(()).unwrap();
+        holder.join().unwrap().unwrap();
+        assert_eq!(db.read(sessions), Ok(0), "nothing ran after giving up");
+
+        let queued_too_long = std::time::Instant::now()
+            .checked_sub(Duration::from_millis(60))
+            .unwrap();
+        {
+            let _asked = gate::AskedAt::set(queued_too_long);
+            assert_eq!(insert(&db), Err(StoreError::Busy));
+        }
+        assert_eq!(count(&db, "sessions"), 0, "it never started");
+        assert_eq!(insert(&db), Ok(1));
     }
 
     // Verifies: REQ-DB-001
@@ -411,6 +554,10 @@ pub(crate) mod tests {
     async fn work_off_the_runtime_returns_its_value_and_a_panic_is_a_failure() {
         let value: Result<u8, StoreError> = off_runtime(|| Ok(7)).await;
         assert_eq!(value, Ok(7));
+        let before = std::time::Instant::now();
+        let asked: Result<std::time::Instant, StoreError> = off_runtime(|| Ok(gate::asked())).await;
+        let asked = asked.unwrap();
+        assert!(asked >= before && asked <= std::time::Instant::now());
         let panicked: Result<u8, StoreError> = off_runtime(|| panic!("in a store")).await;
         assert_eq!(panicked, Err(StoreError::Failed));
     }
@@ -420,7 +567,7 @@ pub(crate) mod tests {
     fn a_file_database_logs_ahead_and_every_database_enforces_foreign_keys() {
         let dir = std::env::temp_dir().join(format!("tran-db-unit-{}", uuid::Uuid::new_v4()));
         let file =
-            Database::open(&Location::File(dir.join("nested/api.sqlite3")), &DB_POLICY).unwrap();
+            Database::create(&Location::File(dir.join("nested/api.sqlite3")), &DB_POLICY).unwrap();
         let pragma = |db: &Database, name: &str| -> String {
             db.read(|c| {
                 c.query_row(&format!("PRAGMA {name}"), [], |r| {
@@ -432,7 +579,13 @@ pub(crate) mod tests {
         };
         assert_eq!(pragma(&file, "journal_mode"), "Text(\"wal\")");
         assert_eq!(pragma(&file, "foreign_keys"), "Integer(1)");
-        assert_eq!(pragma(&file, "busy_timeout"), "Integer(2000)");
+        let busy: i64 = file
+            .read(|c| c.query_row("PRAGMA busy_timeout", [], |r| r.get(0)))
+            .unwrap();
+        assert!(
+            (1_900..=2_000).contains(&busy),
+            "what is left of 2 s: {busy}"
+        );
         let memory = Database::in_memory();
         assert_eq!(pragma(&memory, "foreign_keys"), "Integer(1)");
         let orphan = memory.write(|tx| {
@@ -444,6 +597,79 @@ pub(crate) mod tests {
         assert_eq!(orphan, Err(StoreError::Failed), "a token needs its session");
         drop(file);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // Verifies: REQ-DB-003 — opening never creates a database; creating one keeps it private.
+    #[test]
+    fn only_create_makes_a_file_and_it_is_readable_by_its_owner_only() {
+        let dir = std::env::temp_dir().join(format!("tran-db-create-{}", uuid::Uuid::new_v4()));
+        let path = dir.join("a/b/api.sqlite3");
+        let location = Location::File(path.clone());
+        assert!(!location.exists());
+        assert_eq!(
+            Database::open(&location, &DB_POLICY).err(),
+            Some(StoreError::Failed)
+        );
+        assert!(!dir.exists(), "open created nothing");
+
+        let created = Database::create(&location, &DB_POLICY).unwrap();
+        assert!(location.exists() && Location::Memory.exists());
+        created.migrate().unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&path), 0o600);
+            assert_eq!(mode(&dir.join("a/b")), 0o700);
+            assert_eq!(mode(&dir.join("a")), 0o700);
+            let wal = PathBuf::from(format!("{}-wal", path.display()));
+            assert_eq!(mode(&wal), 0o600, "SQLite's own files follow the database");
+        }
+        drop(created);
+        let again = Database::create(&location, &DB_POLICY).unwrap();
+        assert_eq!(
+            again.migration_status().unwrap().pending,
+            0,
+            "kept as it was"
+        );
+        drop(again);
+
+        let here = PathBuf::from(format!("tran-{}.sqlite3", uuid::Uuid::new_v4()));
+        Database::create(&Location::File(here.clone()), &DB_POLICY).unwrap();
+        std::fs::remove_file(here).unwrap();
+        let under_a_file = Location::File(PathBuf::from("/dev/null/api.sqlite3"));
+        assert_eq!(
+            Database::create(&under_a_file, &DB_POLICY).err(),
+            Some(StoreError::Failed)
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // Verifies: REQ-DB-009 — deleting in batches, each its own transaction, until one deletes
+    // nothing.
+    #[test]
+    fn deleting_in_batches_reports_the_total_and_stops_on_failure() {
+        let db = Database::open(
+            &Location::Memory,
+            &DbPolicy {
+                prune_batch_rows: 2,
+                ..DB_POLICY
+            },
+        )
+        .unwrap();
+        exec(
+            &db,
+            "CREATE TABLE t (n INTEGER PRIMARY KEY); INSERT INTO t VALUES (1), (2), (3), (4), (5);",
+        );
+        let removed = db.delete_in_batches(|tx, limit| {
+            tx.execute(
+                "DELETE FROM t WHERE n IN (SELECT n FROM t LIMIT ?1)",
+                [limit],
+            )
+        });
+        assert_eq!(removed, Ok(5));
+        let failing = db.delete_in_batches(|tx, _| tx.execute("DELETE FROM missing", []));
+        assert_eq!(failing, Err(StoreError::Failed));
     }
 
     #[test]

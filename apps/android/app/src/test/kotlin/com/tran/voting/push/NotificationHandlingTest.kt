@@ -18,6 +18,7 @@ import com.tran.voting.permissions.StagedPermissionGateway
 import com.tran.voting.session.InMemorySessionVault
 import com.tran.voting.session.StoredSession
 import com.tran.voting.session.restoredSession
+import com.tran.voting.testing.ConfigFixtures
 import com.tran.voting.testing.FakeApis
 import com.tran.voting.ui.AuthSession
 import java.io.File
@@ -138,7 +139,9 @@ class NotificationHandlingTest {
     fun `REQ-PSH-008 the control appears with push and a below-minimum verdict only`() {
         val push = StagedPushGateway(available = true, current = STAGED_PUSH_TOKEN)
         val permissions = StagedPermissionGateway(TranPermissionStatus.NOT_DETERMINED)
-        compose.setContent { NavigationCoordinator(api = FakeApis.healthy(), push = push, permissions = permissions) }
+        // The reminder ships dark: switched on here (REQ-CFG-007).
+        val api = FakeApis.healthy()
+        compose.setContent { NavigationCoordinator(api = api, push = push, permissions = permissions, config = ConfigFixtures.store(api)) }
         compose.waitUntil(5_000) { present(ScreenContract.Eligibility.checkButton) }
         assertFalse("no verdict yet", present(ScreenContract.Eligibility.notifyMeButton))
         check("17", "US")
@@ -156,7 +159,10 @@ class NotificationHandlingTest {
 
     @Test
     fun `REQ-PSH-008 an eligible verdict offers no reminder`() {
-        compose.setContent { NavigationCoordinator(api = FakeApis.healthy(), push = stagedPushGateway(uniffi.tran_uniffi.TranPermissionId.NOTIFICATIONS)) }
+        val api = FakeApis.healthy()
+        compose.setContent {
+            NavigationCoordinator(api = api, push = stagedPushGateway(uniffi.tran_uniffi.TranPermissionId.NOTIFICATIONS), config = ConfigFixtures.store(api))
+        }
         check("20", "NP")
         assertTrue(compose.onAllNodes(hasText("NP", substring = true)).fetchSemanticsNodes().isNotEmpty())
         assertFalse(present(ScreenContract.Eligibility.notifyMeButton))
@@ -164,7 +170,8 @@ class NotificationHandlingTest {
 
     @Test
     fun `REQ-PSH-012 without push the control never appears`() {
-        compose.setContent { NavigationCoordinator(api = FakeApis.healthy()) }
+        val api = FakeApis.healthy()
+        compose.setContent { NavigationCoordinator(api = api, config = ConfigFixtures.store(api)) }
         check("17", "US")
         assertFalse(present(ScreenContract.Eligibility.notifyMeButton))
     }

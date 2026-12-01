@@ -1,4 +1,4 @@
-// Verifies: REQ-CFG-005 REQ-CFG-006 REQ-CFG-008 REQ-DB-011 REQ-DB-012
+// Verifies: REQ-CFG-005 REQ-CFG-006 REQ-CFG-008 REQ-DB-011 REQ-DB-012 REQ-OBS-010
 /**
  * The web's remote configuration store (spec 029, ADR-0048): it starts on the compiled defaults or
  * the last answer it stored, never blocks, and fetches in the background with `If-None-Match`.
@@ -12,9 +12,12 @@ import {
   apiPath,
   CLIENT_HEADER,
   ClientThresholdsSchema,
+  formatTraceparent,
   RemoteConfigResponseSchema,
+  requestSpan,
   type ClientThresholdsResponse,
 } from '@tran/api';
+import { clientStanding, parseClient, type StandingSignal } from './compat.js';
 import {
   BUCKET_HEADER,
   readFlags,
@@ -112,8 +115,11 @@ export interface RemoteConfigStoreOptions<T> {
   fetch?: typeof globalThis.fetch;
   /** `X-Tran-Client` (REQ-VER-004). */
   clientHeader?: string;
-  /** From `deriveBucket`; the installation id itself is never sent (REQ-CFG-006). */
-  bucket?: number | null;
+  /**
+   * From `deriveBucket`, or the promise of it while it is derived; the installation id itself is
+   * never sent (REQ-CFG-006). `null`, or a promise that fails, sends no bucket.
+   */
+  bucket?: number | null | Promise<number | null>;
   /** The generated `readFlags`; injected only to observe launch and latest values in tests. */
   readFlags?: (launch: FlagValues, latest: FlagValues) => T;
 }
@@ -127,7 +133,7 @@ export class RemoteConfigStore<T = FlagsCatalogue> {
   private readonly storage: ConfigStorage;
   private readonly fetchImpl: typeof globalThis.fetch;
   private readonly clientHeader?: string;
-  private readonly bucket?: number | null;
+  private readonly bucket?: number | null | Promise<number | null>;
   private readonly read: (launch: FlagValues, latest: FlagValues) => T;
   private readonly launch: FlagValues;
   private latest: FlagValues;
@@ -142,7 +148,9 @@ export class RemoteConfigStore<T = FlagsCatalogue> {
     this.storage = options.storage ?? new MemoryConfigStorage();
     this.fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
     this.clientHeader = options.clientHeader;
-    this.bucket = options.bucket;
+    // A bucket that cannot be derived is no bucket, never a failed fetch.
+    this.bucket =
+      options.bucket instanceof Promise ? options.bucket.catch(() => null) : options.bucket;
     this.read =
       options.readFlags ?? (readFlags as unknown as (launch: FlagValues, latest: FlagValues) => T);
 
@@ -188,10 +196,14 @@ export class RemoteConfigStore<T = FlagsCatalogue> {
   }
 
   private async performFetch(): Promise<boolean> {
-    const headers: Record<string, string> = {};
+    // A new trace per fetch, as every call the person did not start (REQ-OBS-010).
+    const headers: Record<string, string> = {
+      traceparent: formatTraceparent(requestSpan(undefined, undefined)),
+    };
     if (this.clientHeader) headers[CLIENT_HEADER] = this.clientHeader;
-    if (typeof this.bucket === 'number') headers[BUCKET_HEADER] = String(this.bucket);
     if (this.etag) headers['If-None-Match'] = this.etag;
+    const bucket = this.bucket instanceof Promise ? await this.bucket : this.bucket;
+    if (typeof bucket === 'number') headers[BUCKET_HEADER] = String(bucket);
     let body: unknown;
     let etag: string | null;
     try {
@@ -240,4 +252,20 @@ export class RemoteConfigStore<T = FlagsCatalogue> {
       // Storage full or blocked: the answer still applies for this run.
     }
   }
+}
+
+/**
+ * What the stored or fetched thresholds say about the client named by `clientHeader`, in the words
+ * a `426` or the update header would use (REQ-CFG-008), so one mechanism acts on all three:
+ * below the minimum must update; below the recommended version is offered it; else nothing.
+ */
+export function thresholdSignal(
+  clientHeader: string | undefined,
+  { minimum_version, recommended_version }: ClientThresholds
+): StandingSignal | null {
+  const standing = clientStanding(parseClient(clientHeader), minimum_version, recommended_version);
+  if (standing === 'upgrade_required') return { standing, recommendedVersion: null };
+  if (standing === 'update_recommended')
+    return { standing, recommendedVersion: recommended_version };
+  return null;
 }

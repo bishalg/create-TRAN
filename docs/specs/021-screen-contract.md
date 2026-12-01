@@ -161,3 +161,34 @@ and cancel). `VotingUITests.swift` keeps only the accessibility audit, the held 
 `VotingHomeAccessibilityTest.kt` only labels and roles, contrast and the fallback caption; the Maestro journeys
 (navigation, offline eligibility, theme) are replaced by one launch smoke of the installed app,
 `e2e/maestro/flows/launch-smoke.yaml`.
+
+### REQ-SCR-010 [verified] Screen elements declare their WAI-ARIA role and APG pattern
+
+Every element in `rust-core` MUST declare its WAI-ARIA role (`AriaRole`) and optional APG pattern reference
+(`apg_pattern`), mapping to native accessibility APIs via W3C Core Accessibility API Mappings (Core-AAM 1.2).
+An in-page status notice (the offline notice) MUST declare `status` (or `alert`), not the ARIA `banner` landmark.
+Conformance checks in `tooling/screens-check/` MUST validate platform roles against Core-AAM platform mappings.
+**Verified by:** `crates/rust-core/src/screens/standards_tests.rs`, `tooling/screens-check/screens-check.test.mjs`.
+
+### REQ-SCR-011 [verified] Platform minimums cite WCAG 2.2 target sizes
+
+The touch class minimums in `crates/rust-core/src/screens` MUST normatively cite WCAG 2.2 Success Criterion 2.5.8
+(Target Size Minimum, 24 CSS px) and Success Criterion 2.5.5 (Target Size Enhanced, 44 CSS px), alongside Apple HIG
+(44 pt) and Google Material Design 3 (48 dp).
+**Verified by:** `crates/rust-core/src/screens/standards_tests.rs`.
+
+### REQ-SCR-012 [verified] JSON Schema validation for screens.json
+
+`crates/tran-tokens-codegen` MUST emit a standard JSON Schema (Draft 2020-12) for `screens.json` at
+`packages/core-ts/src/generated/screens.schema.json`. The schema MUST define and validate all elements, ARIA roles, APG
+patterns, touch classes, platforms, and scenarios. CI and agents MUST be able to validate `screens.json` without
+requiring a Rust toolchain.
+**Verified by:** `crates/tran-tokens-codegen/src/screens_schema.rs`, `crates/tran-tokens-codegen/tests/generated_files.rs`, `tooling/screens-check/screens-check.test.mjs`.
+
+### REQ-SCR-013 [verified] Screen statechart export for screen states and transitions
+
+`crates/tran-tokens-codegen` MUST emit a machine-readable statechart at
+`packages/core-ts/src/generated/screens.statechart.json` conforming to W3C SCXML / XState JSON schema. The statechart
+MUST model top-level screens (`splash`, `auth_welcome`, `eligibility`, `auditor`), initial states, sub-states, and
+transitions triggered by user actions, system events, and errors.
+**Verified by:** `crates/tran-tokens-codegen/src/screens_statechart.rs`, `crates/tran-tokens-codegen/tests/generated_files.rs`, `tooling/screens-check/screens-check.test.mjs`.

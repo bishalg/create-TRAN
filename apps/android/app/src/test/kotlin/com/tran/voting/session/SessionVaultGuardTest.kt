@@ -1,4 +1,4 @@
-// Verifies: REQ-SEC-017 REQ-SEC-020 REQ-PRV-006 REQ-PSH-010 REQ-VER-010
+// Verifies: REQ-SEC-017 REQ-SEC-020 REQ-PRV-006 REQ-PSH-010 REQ-VER-010 REQ-CFG-005
 package com.tran.voting.session
 
 import java.io.File
@@ -39,6 +39,13 @@ class SessionVaultGuardTest {
      */
     private val updateFile = "src/main/kotlin/com/tran/voting/update/UpdatePreferences.kt"
 
+    /**
+     * The remote configuration (spec 029): the public config route's last answer and its `ETag`,
+     * which carry no credential and nothing personal, so plain preferences.
+     * [theConfigPreferencesStoreOnlyWhatTheStoreHandsThem] keeps it to that.
+     */
+    private val configFile = "src/main/kotlin/com/tran/voting/api/ConfigPreferences.kt"
+
     /** Hand-written main sources (generated bindings and tokens are exempt). */
     private val sources: Map<String, String> =
         listOf("src/main/kotlin", "src/debug/kotlin", "src/release/kotlin")
@@ -59,7 +66,7 @@ class SessionVaultGuardTest {
     fun onlyTheKeystoreVaultTouchesStorage() {
         assertTrue("the guard sees the sources", sources.size > 5)
         val writers = sources.filterValues { storage.containsMatchIn(it) }.keys
-        assertEquals(setOf(vaultFile, gatewayFile, pushFile, updateFile), writers)
+        assertEquals(setOf(vaultFile, gatewayFile, pushFile, updateFile, configFile), writers)
     }
 
     @Test
@@ -92,6 +99,20 @@ class SessionVaultGuardTest {
         // Backed up on purpose: unlike the vault and the push preferences, it is not excluded.
         val rules = File(app, "src/main/res/xml/data_extraction_rules.xml").readText()
         assertFalse(rules.contains("path=\"tran.update.xml\""))
+    }
+
+    @Test
+    fun theConfigPreferencesStoreOnlyWhatTheStoreHandsThem() {
+        val config = sources.getValue(configFile)
+        val puts = Regex("""\bput\w*\((\w+),\s*([\w.]+)\)""").findAll(config).map { it.groupValues[1] to it.groupValues[2] }.toSet()
+        assertEquals(setOf("key" to "value"), puts)
+        assertEquals("nothing else is put", 1, Regex("""\bput\w*\(""").findAll(config).count())
+        assertTrue(config.contains("Context.MODE_PRIVATE"))
+        assertFalse("no session reaches it", Regex("""StoredSession|\bSessionVault\b|refreshToken|accessToken|installationId""").containsMatchIn(config))
+        // Its one writer is the store, which writes the record and its ETag only.
+        val store = sources.getValue("src/main/kotlin/com/tran/voting/api/RemoteConfigStore.kt")
+        val writes = Regex("""preferences\.setString\((\w+),""").findAll(store).map { it.groupValues[1] }.toSet()
+        assertEquals(setOf("storageKey", "etagKey"), writes)
     }
 
     @Test

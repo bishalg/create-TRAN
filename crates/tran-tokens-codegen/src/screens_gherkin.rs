@@ -67,6 +67,16 @@ pub fn given_phrase(given: Given) -> String {
             quote(status.as_str())
         ),
         Given::UpgradeRequired => "the API requires a newer app version".into(),
+        Given::Flag { id, value } => format!("the flag {} is {}", quote(id), quote(on_off(value))),
+    }
+}
+
+/// A boolean flag's value as the Gherkin and `screens.json` spell it.
+pub fn on_off(value: bool) -> &'static str {
+    if value {
+        "on"
+    } else {
+        "off"
     }
 }
 
@@ -209,6 +219,14 @@ mod tests {
                 status: PermissionStatus::DeniedPermanently,
             },
             Given::UpgradeRequired,
+            Given::Flag {
+                id: "notify_me",
+                value: true,
+            },
+            Given::Flag {
+                id: "notify_me",
+                value: false,
+            },
         ]
         .map(given_phrase)
         .to_vec();
@@ -223,6 +241,8 @@ mod tests {
                 "reduced motion",
                 "the permission \"location_approximate\" is \"denied_permanently\"",
                 "the API requires a newer app version",
+                "the flag \"notify_me\" is \"on\"",
+                "the flag \"notify_me\" is \"off\"",
             ]
         );
         let when: Vec<String> = [
@@ -351,12 +371,13 @@ mod tests {
             }
         }
         // The location and notification scenarios: the web has neither (REQ-PRV-007, ADR-0044).
-        assert_eq!(left_out.len(), 5, "{left_out:?}");
+        assert_eq!(left_out.len(), 6, "{left_out:?}");
         assert!(!SCREENS
             .iter()
             .map(render_screen_feature)
             .any(|feature| feature.contains("use-location-button")
                 || feature.contains("notify-me-button")
-                || feature.contains("the permission ")));
+                || feature.contains("the permission ")
+                || feature.contains("the flag ")));
     }
 }

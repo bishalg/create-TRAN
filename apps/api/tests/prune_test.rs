@@ -90,7 +90,13 @@ async fn the_task_prunes_on_start_and_then_on_its_interval_by_the_injected_clock
             .filter(|event| event.field("sessions") == Some("1"))
             .count()
     };
-    tokio::time::sleep(Wait::from_millis(60)).await;
+    // Polled, not slept: under load two 20 ms ticks may take much longer than 40 ms.
+    for _ in 0..1_000 {
+        if captured.named("database pruned").len() >= 2 {
+            break;
+        }
+        tokio::time::sleep(Wait::from_millis(10)).await;
+    }
     assert!(
         captured.named("database pruned").len() >= 2,
         "on start, then on the interval"
@@ -98,7 +104,7 @@ async fn the_task_prunes_on_start_and_then_on_its_interval_by_the_injected_clock
     assert_eq!(removed_sessions(), 0, "the clock has not moved");
 
     api.clock.advance(Duration::days(30));
-    for _ in 0..100 {
+    for _ in 0..1_000 {
         if removed_sessions() == 1 {
             break;
         }
@@ -132,6 +138,7 @@ fn expired_session(store: &SqlSessionStore) {
 async fn api_prune_runs_once_on_the_real_clock_and_refuses_an_unmigrated_database() {
     let _turn = take_turn();
     let unmigrated = TempDb::new();
+    unmigrated.open_with(&api::db::DB_POLICY);
     let refused = commands::prune(&unmigrated.config(&[])).await.unwrap_err();
     assert_eq!(refused.exit_code, 2);
     assert!(

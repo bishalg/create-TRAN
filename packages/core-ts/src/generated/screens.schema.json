@@ -1,0 +1,317 @@
+{
+  "$defs": {
+    "step": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "flag": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "n": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "option": {
+          "type": "string"
+        },
+        "permission": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "verb": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "verb"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://create-tran.dev/schemas/screens.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Normative JSON Schema for screens.json native UI test catalogue and conformance oracle (ADR-0038, ADR-0054, REQ-SCR-012)",
+  "properties": {
+    "platform_minimums": {
+      "description": "Platform touch target and accessibility minimums citing WCAG 2.2 SC 2.5.8/2.5.5, Apple HIG, Material 3",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "control": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "largest_text_scale": {
+            "type": "object"
+          },
+          "platform": {
+            "enum": [
+              "web",
+              "ios",
+              "android"
+            ],
+            "type": "string"
+          },
+          "primary_action": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform",
+          "unit",
+          "control",
+          "primary_action",
+          "largest_text_scale"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "scenario_bound_ms": {
+      "description": "Upper bound in milliseconds for a scenario step before timeout",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "screens": {
+      "description": "The declared application screens",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "destination": {
+            "description": "Navigation destination",
+            "type": "string"
+          },
+          "elements": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "apg_pattern": {
+                  "description": "Optional WAI-ARIA Authoring Practices Guide pattern name",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "Unique test/accessibility identifier",
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "field",
+                    "button",
+                    "text",
+                    "live_region",
+                    "banner",
+                    "toast",
+                    "dialog",
+                    "segmented",
+                    "progress"
+                  ],
+                  "type": "string"
+                },
+                "label": {
+                  "description": "Localization key for accessible name",
+                  "type": "string"
+                },
+                "platforms": {
+                  "items": {
+                    "enum": [
+                      "web",
+                      "ios",
+                      "android"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "presence": {
+                  "enum": [
+                    "always",
+                    "when"
+                  ],
+                  "type": "string"
+                },
+                "role": {
+                  "description": "WAI-ARIA role mapping to native accessibility APIs via Core-AAM 1.2 (REQ-SCR-010)",
+                  "enum": [
+                    "textbox",
+                    "button",
+                    "link",
+                    "status",
+                    "alert",
+                    "dialog",
+                    "radiogroup",
+                    "tablist",
+                    "progressbar",
+                    "generic"
+                  ],
+                  "type": "string"
+                },
+                "state": {
+                  "description": "Conditional state name when presence is 'when'",
+                  "type": "string"
+                },
+                "touch": {
+                  "enum": [
+                    "control",
+                    "primary",
+                    "none"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "role",
+                "label",
+                "touch",
+                "presence",
+                "platforms"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "Screen identifier",
+            "type": "string"
+          },
+          "intent": {
+            "description": "Localization key describing the screen's user intent",
+            "type": "string"
+          },
+          "scenarios": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "given": {
+                  "items": {
+                    "$ref": "#/$defs/step"
+                  },
+                  "type": "array"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "platforms": {
+                  "items": {
+                    "enum": [
+                      "web",
+                      "ios",
+                      "android"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "then": {
+                  "items": {
+                    "$ref": "#/$defs/step"
+                  },
+                  "type": "array"
+                },
+                "verifies": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "when": {
+                  "items": {
+                    "$ref": "#/$defs/step"
+                  },
+                  "type": "array"
+                },
+                "within_ms": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "verifies",
+                "within_ms",
+                "platforms",
+                "given",
+                "when",
+                "then"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "destination",
+          "intent",
+          "elements",
+          "scenarios"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "unreached_states": {
+      "description": "Conditional states not yet exercised by automated scenarios",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "scenario_bound_ms",
+    "platform_minimums",
+    "screens",
+    "unreached_states"
+  ],
+  "title": "TRAN Screen Contract Schema",
+  "type": "object"
+}

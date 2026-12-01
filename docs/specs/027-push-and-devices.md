@@ -50,8 +50,8 @@ in that session MUST be removed in the same operation. When an account is delete
 that user MUST be removed. Neither may depend on the device making another call. The SQL stores keep this tie inside their
 transactions (spec 030 REQ-DB-006): ending a session deletes its registrations in the same transaction, and a
 registration is written only while its session is live, so one written for a session revoked meanwhile is never kept.
-**Verified by:** `devices_test.rs` (`sign_out_*`, `replay_*`, `account_deletion_*`), `sessions.rs` and
-`device_store.rs` unit tests.
+**Verified by:** `devices_test.rs` (`sign_out_*`, `replay_*`, `account_deletion_*`), the `sessions.rs` unit tests and
+`apps/api/src/db/device_store_tests.rs`.
 
 ### REQ-PSH-004 [verified] A device can unregister itself
 

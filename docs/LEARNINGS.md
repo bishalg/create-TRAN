@@ -144,3 +144,22 @@ failed the guard while adding the web interpreter.
 **Action:** In app and test code, name elements in comments in plain words ("the check button") and compute a
 conditional test id into a variable first (`data-testid={checkButtonId}`). The generated Gherkin is the only place ids
 are spelled out, and the interpreter reads them from there at run time.
+
+## 2026-11-11 - Compose state written outside a composition stalls every later Robolectric UI test
+
+**Learning:** `RemoteConfigStore` assigned its Compose state in `init`. A JVM test that only built the store left a
+global-snapshot change no recomposer applied, and every later Compose test in the same JVM failed with "Compose did
+not get idle" (`TranMotionTest`, `VersioningTest`), far from the cause.
+**Action:** Create Compose state with its first value (`mutableStateOf(initial)`), never assign it after creation
+outside a composition. A JVM test that changes such state without a compose rule calls
+`Snapshot.sendApplyNotifications()` in `@After`.
+
+## 2026-11-11 - Unit tests passing is not the app loading
+
+**Learning:** `@tran/core` imported `node:crypto`. Every Rust and TypeScript unit test and both coverage gates passed,
+and the pre-push hook let it through, while the web app failed to load in a browser and 65 of 66 end-to-end scenarios
+failed. Several requirements were also marked `[verified]` by tests that asserted their own fixtures, not the code
+the apps run.
+**Action:** Run `pnpm test:all` (it includes `pnpm test:e2e`) before pushing a change that touches a package the web
+bundle imports; `browser-safe.test.ts` now fails on any Node built-in there. A `[verified]` test must drive the
+production path (the real store, vault, script or route), not a parallel reader written for the test.

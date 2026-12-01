@@ -79,7 +79,8 @@ fun VotingHomeScreen(
     // real gateway, so no test can raise a system dialog.
     permissions: PermissionGateway = remember { StagedPermissionGateway() },
     geocoder: CountryGeocoder = NoCountryGeocoder,
-    // "Notify me when I can vote" (spec 027); `null` when push is unavailable, which hides it (REQ-PSH-012).
+    // "Notify me when I can vote" (spec 027); `null` when push is unavailable (REQ-PSH-012) or the
+    // coordinator's `notify_me` flag is off (REQ-CFG-007), which hides it.
     notifications: NotificationReminder? = null,
 ) {
     var ageText by remember { mutableStateOf("20") }

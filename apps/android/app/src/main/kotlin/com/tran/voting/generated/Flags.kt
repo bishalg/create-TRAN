@@ -16,4 +16,13 @@ object Flags {
         return if (value is Boolean) value else NOTIFY_ME_DEFAULT
     }
 
+    /** Every flag, typed (REQ-CFG-005): a `live` flag from the latest values, any other from the values at launch. */
+    fun read(launch: Map<String, Any?>?, latest: Map<String, Any?>?): FlagsCatalogue = FlagsCatalogue(
+        notifyMe = notifyMe(latest),
+    )
 }
+
+/** Every flag's value, typed: what a screen reads from the remote config store. */
+data class FlagsCatalogue(
+    val notifyMe: Boolean,
+)

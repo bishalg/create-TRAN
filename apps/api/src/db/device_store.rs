@@ -172,11 +172,16 @@ impl DeviceStore for SqlDeviceStore {
         })
     }
 
+    /// In batches of `prune_batch_rows`, each its own transaction (REQ-DB-009); the table is
+    /// `WITHOUT ROWID`, so a batch is chosen by primary key.
     fn prune(&self, cutoff: DateTime<Utc>) -> Result<usize, StoreError> {
-        self.db.write(|transaction| {
+        let at = micros(cutoff);
+        self.db.delete_in_batches(|transaction, limit| {
             transaction.execute(
-                "DELETE FROM device_registrations WHERE refreshed_at <= ?1",
-                [micros(cutoff)],
+                "DELETE FROM device_registrations WHERE installation_id IN \
+                 (SELECT installation_id FROM device_registrations WHERE refreshed_at <= ?1 \
+                 LIMIT ?2)",
+                (at, limit),
             )
         })
     }

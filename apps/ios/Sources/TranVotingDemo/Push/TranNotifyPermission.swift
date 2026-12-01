@@ -1,4 +1,4 @@
-// Verifies: REQ-PSH-008 REQ-PRV-003 REQ-PRV-004
+// Verifies: REQ-PSH-008 REQ-PRV-003 REQ-PRV-004 REQ-CFG-007
 import Foundation
 import Observation
 
@@ -26,6 +26,14 @@ final class TranNotifyPermission {
 
     /// Whether the control may appear at all: never in a build without push (REQ-PSH-012).
     var isOffered: Bool { push.isAvailable }
+
+    /// Whether the control is on screen (REQ-CFG-007): the reminder ships dark, so the remote
+    /// `notify_me` flag must be on, push available and the verdict "not yet eligible". `flags` is
+    /// the remote config store's observable catalogue, so switching the flag off hides the control
+    /// on the next fetch, without a restart.
+    func isShown(flags: FlagsCatalogue, belowMinimum: Bool) -> Bool {
+        flags.notifyMe && isOffered && belowMinimum
+    }
 
     /// The catalogue's entry: its copy keys and its fallback (REQ-PRV-001).
     static var entry: TranPermission { permissionEntry(id: permission) }

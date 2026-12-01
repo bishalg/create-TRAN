@@ -52,7 +52,24 @@ The first matching rule wins; no match gives the default. Raising `rollout` only
 | Flag catalogue and `evaluate`    | `crates/rust-core/src/flags.rs`, `fixtures/flags.json`  |
 | Route and `ConfigSource`         | `apps/api` (`GET /api/v1/config`, `REMOTE_CONFIG_PATH`) |
 | Fetch, cache and typed accessors | the remote-config client on each platform               |
+| Screen contract given            | `Given the flag "notify_me" is "on"` (ADR-0038)         |
 | Stale-flag check                 | `pnpm flags:check`                                      |
+
+## How each app uses it
+
+- **One store per app,** made at start with the API's real address and handed to what needs it: `main.tsx` on the
+  web, the app entry on iOS, `MainActivity` on Android. Tests build their own; there is no shared singleton.
+- **Fetched at launch and on every return to the foreground** (web: page load and `visibilitychange`; iOS: scene
+  active; Android: `ON_START`), through the platform's one HTTP seam and endpoint table (`getConfig` in each client
+  manifest), with `X-Tran-Client`, `X-Tran-Bucket` and `If-None-Match` only for a stored answer in use.
+- **The bucket** comes from the one Rust rule: UniFFI `tranDeriveBucket` over the push installation id on iOS and
+  Android, `deriveBucket` (pinned by `fixtures/flags.json`) over a random id the web keeps for this alone. The id is
+  never sent; no id, no bucket header.
+- **Features read the typed catalogue the store hands out** (`store.flags.notifyMe`); `pnpm flags:check` only counts
+  such a read, not the store reading its own values.
+- **The `client` thresholds feed the same place as a `426` and `X-Tran-Update`,** so the blocking screen or the
+  dismissible prompt appears at launch, before any product call.
+- **The screen contract stages a flag by seeding the store's stored answer,** the same record a fetch leaves.
 
 ## What a fork adds
 

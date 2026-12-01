@@ -156,7 +156,9 @@
 		E06715EB17C0CF5EC9358484 /* NavigationCoordinatorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E48F532295512AFE483F2438 /* NavigationCoordinatorView.swift */; };
 		E28F45A19D14F616B0736166 /* TranSessionRestore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFC267A98176DD7F1781C31B /* TranSessionRestore.swift */; };
 		E351E28BA0FBDC110B73F48A /* ServerConfirmation.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCCE0CE297BF291A83E2AF8B /* ServerConfirmation.swift */; };
+		E3F32D0C12A3F4E58D895203 /* NotifyMeFlagTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4403F6EB45E1FDD3E928BC6 /* NotifyMeFlagTests.swift */; };
 		E4BA77E76149B437B4CA861A /* TranReporting.swift in Sources */ = {isa = PBXBuildFile; fileRef = C034730D3B05B84233E15C80 /* TranReporting.swift */; };
+		E62F62360EC9AF4A1D126184 /* Flags.swift in Sources */ = {isa = PBXBuildFile; fileRef = C85811BE3D006A9F069CB4E4 /* Flags.swift */; };
 		E6E4B0DD5D7970AF02B9341D /* ScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 734EFE5F216B96F7A6FCBD99 /* ScreenshotTests.swift */; };
 		E719DC0C033D7F12A8B1B32B /* SessionRestoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10F9A85B277AE7C4D1833B9C /* SessionRestoreTests.swift */; };
 		E896B84AFBA2FB3079204EC5 /* PrivacyCoverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC8B194574B8DBB324921E44 /* PrivacyCoverTests.swift */; };
@@ -280,6 +282,7 @@
 		BCCE0CE297BF291A83E2AF8B /* ServerConfirmation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerConfirmation.swift; sourceTree = "<group>"; };
 		C034730D3B05B84233E15C80 /* TranReporting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranReporting.swift; sourceTree = "<group>"; };
 		C1D909CC9584C5C578AB02FA /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		C4403F6EB45E1FDD3E928BC6 /* NotifyMeFlagTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotifyMeFlagTests.swift; sourceTree = "<group>"; };
 		C605A60DCD19EC0E99C8BC52 /* TranLocationPermission.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranLocationPermission.swift; sourceTree = "<group>"; };
 		C85811BE3D006A9F069CB4E4 /* Flags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flags.swift; sourceTree = "<group>"; };
 		C94DB6FDC79C38F1519F65C5 /* TranReportingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranReportingTests.swift; sourceTree = "<group>"; };
@@ -377,6 +380,7 @@
 				5B1521E99584E7A61D1CF495 /* LocationPermissionTests.swift */,
 				843D7B0C3D41329248AA92A8 /* NavigationParityTests.swift */,
 				A6E849F8A2A8E8B31F4924F7 /* NotificationHandlingTests.swift */,
+				C4403F6EB45E1FDD3E928BC6 /* NotifyMeFlagTests.swift */,
 				0886F0B9B5A0201A5BE7C3B1 /* NotifyPermissionTests.swift */,
 				DEADFD6A0AF3077B94681078 /* PermissionParityTests.swift */,
 				EC8B194574B8DBB324921E44 /* PrivacyCoverTests.swift */,
@@ -792,6 +796,7 @@
 				B1D21E554DD10C015C1A16F5 /* BrandTokens.swift in Sources */,
 				410258624B8447C3BE0752FD /* ConformanceManifest.swift in Sources */,
 				4427B80D0AC89715A731587D /* ContractScreenDriver.swift in Sources */,
+				E62F62360EC9AF4A1D126184 /* Flags.swift in Sources */,
 				36B4AC9E900464C2B59DA82B /* ScreenCatalogue.swift in Sources */,
 				83A2DDE9C3EB6D13494714AB /* ScreenContract.swift in Sources */,
 				6A8F4C12CB346592BBD2D9FA /* ScreenContractUITests.swift in Sources */,
@@ -821,6 +826,7 @@
 				E03248E2D1C5077920A24851 /* LocationPermissionTests.swift in Sources */,
 				A7D7682FF87B6131E4D7B724 /* NavigationParityTests.swift in Sources */,
 				466EE50606C2554E46C6EBB3 /* NotificationHandlingTests.swift in Sources */,
+				E3F32D0C12A3F4E58D895203 /* NotifyMeFlagTests.swift in Sources */,
 				F62BEABC4A4D0D0182136807 /* NotifyPermissionTests.swift in Sources */,
 				D3BB0014D80A337925082AEE /* PermissionGateway.swift in Sources */,
 				636608F478DC1FC20E329F0A /* PermissionParityTests.swift in Sources */,

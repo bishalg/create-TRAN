@@ -25,6 +25,63 @@ export const STRINGS_PATH = 'packages/core-ts/src/generated/strings.json';
 export const MANIFEST_DIR = 'e2e/conformance';
 
 /**
+ * W3C Core Accessibility API Mappings (Core-AAM 1.2) mapping WAI-ARIA roles
+ * to platform accessibility nodes (ADR-0054, REQ-SCR-010).
+ */
+export const CORE_AAM_ROLES = {
+  textbox: {
+    web: ['textbox', 'spinbutton', 'combobox', 'searchbox'],
+    ios: ['textField', 'secureTextField', 'searchField', 'textView'],
+    android: ['TextField'],
+  },
+  button: {
+    web: ['button', 'link'],
+    ios: ['button'],
+    android: ['Button'],
+  },
+  link: {
+    web: ['link', 'button'],
+    ios: ['link', 'button'],
+    android: ['Button', 'Text'],
+  },
+  status: {
+    web: ['status', 'alert', 'region', 'note', 'log'],
+    ios: ['staticText', 'other', 'group'],
+    android: ['Text', 'None'],
+  },
+  alert: {
+    web: ['alert', 'status'],
+    ios: ['staticText', 'other', 'group'],
+    android: ['Text', 'None'],
+  },
+  dialog: {
+    web: ['dialog', 'alertdialog'],
+    ios: ['alert', 'sheet', 'other'],
+    android: ['None'],
+  },
+  radiogroup: {
+    web: ['radiogroup', 'group', 'tablist', 'toolbar'],
+    ios: ['segmentedControl', 'other', 'group'],
+    android: ['None'],
+  },
+  tablist: {
+    web: ['tablist', 'radiogroup', 'group'],
+    ios: ['segmentedControl', 'other', 'group'],
+    android: ['None'],
+  },
+  progressbar: {
+    web: ['progressbar'],
+    ios: ['progressIndicator', 'activityIndicator'],
+    android: ['ProgressBar'],
+  },
+  generic: {
+    web: ['generic', 'paragraph', 'note'],
+    ios: ['staticText'],
+    android: ['Text'],
+  },
+};
+
+/**
  * The roles each element kind may take, per platform: the platform's own vocabulary for the
  * semantic kind the contract declares (REQ-SCR-003).
  */
@@ -250,9 +307,17 @@ export function checkManifest(contract, strings, manifest) {
         continue;
       }
       if (element.presence === 'when') observed.add(element.id);
-      const allowed = roles[element.kind] ?? [];
+      const allowed =
+        (element.role && CORE_AAM_ROLES[element.role]?.[platform]) ??
+        roles[element.kind] ??
+        [];
       if (!allowed.includes(node.role))
-        fail(element.id, 'role', `${element.kind}: ${allowed.join('|')}`, node.role);
+        fail(
+          element.id,
+          'role',
+          `${element.role ?? element.kind}: ${allowed.join('|')}`,
+          node.role
+        );
       checkName(node, element, resolve(strings, element.label, locale), (e, a) =>
         fail(element.id, 'name', e, a)
       );

@@ -1,0 +1,4 @@
+# Migration checksums are taken over the exact bytes (spec 030 REQ-DB-002): a checkout must never
+# turn LF into CRLF, or every applied migration would read as changed.
+apps/api/migrations/*.sql text eol=lf
+apps/api/schema.sql text eol=lf

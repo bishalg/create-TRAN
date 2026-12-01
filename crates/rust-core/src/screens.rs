@@ -10,8 +10,8 @@ mod scenarios;
 
 pub use catalogue::{state, SCREENS, UNREACHED_STATES};
 pub use model::{
-    Arg, Element, ElementKind, Given, Platform, PlatformMinimum, Presence, Scenario, Screen,
-    ScreensJsonSnapshot, SessionKind, TextScale, Then, TouchClass, UnreachedState, When,
+    Arg, AriaRole, Element, ElementKind, Given, Platform, PlatformMinimum, Presence, Scenario,
+    Screen, ScreensJsonSnapshot, SessionKind, TextScale, Then, TouchClass, UnreachedState, When,
     PLATFORM_MINIMUMS, SCENARIO_BOUND_MS,
 };
 
@@ -71,5 +71,9 @@ pub fn platform_minimum(platform: Platform) -> PlatformMinimum {
     }
 }
 
+#[cfg(test)]
+mod reminder_tests;
+#[cfg(test)]
+mod standards_tests;
 #[cfg(test)]
 mod tests;

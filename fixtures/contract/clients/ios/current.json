@@ -1,5 +1,5 @@
 {
-  "$comment": "What the iOS app in this tree sends and reads (spec 028, REQ-VER-003): one entry per case of `TranEndpoint` (apps/ios/Sources/TranVotingDemo/Api/TranEndpoint.swift), the only way the app builds a request, `reads` being every field its decoders look at (the token pair of sign-in and refresh; every other body is not read). Maintained by hand and checked against the client code by apps/ios/Tests/TranVotingDemoTests/ClientManifestTests.swift, which runs every call on a recording transport, so it cannot drift. `pnpm release` copies it to `<version>.json` with `{version}` filled in; apps/api/tests/client_replay_test.rs replays this file and every released one against today's router. `auth` is as in clients/web/current.json; the native app uses the body transport, so `refresh_token` puts the refresh token where the body says `{refresh_token}`. A debug build also sends `X-Debug-Country` with the eligibility check; a release build never does, so it is not listed.",
+  "$comment": "What the iOS app in this tree sends and reads (spec 028, REQ-VER-003): one entry per case of `TranEndpoint` (apps/ios/Sources/TranVotingDemo/Api/TranEndpoint.swift), the only way the app builds a request, `reads` being every field its decoders look at (the token pair of sign-in and refresh, and the remote configuration, whose `flags` and `client` objects are read whole; every other body is not read). Maintained by hand and checked against the client code by apps/ios/Tests/TranVotingDemoTests/ClientManifestTests.swift, which runs every call on a recording transport, so it cannot drift. `pnpm release` copies it to `<version>.json` with `{version}` filled in; apps/api/tests/client_replay_test.rs replays this file and every released one against today's router. `auth` is as in clients/web/current.json; the native app uses the body transport, so `refresh_token` puts the refresh token where the body says `{refresh_token}`. A debug build also sends `X-Debug-Country` with the eligibility check; a release build never does, so it is not listed.",
   "platform": "ios",
   "version": "{version}",
   "requests": [
@@ -129,6 +129,20 @@
       },
       "status": 204,
       "reads": {}
+    },
+    {
+      "name": "getConfig",
+      "method": "GET",
+      "path": "/api/v1/config",
+      "headers": {
+        "X-Tran-Client": "ios/{version}"
+      },
+      "status": 200,
+      "reads": {
+        "config_version": "number",
+        "flags": "object",
+        "client": "object"
+      }
     }
   ]
 }

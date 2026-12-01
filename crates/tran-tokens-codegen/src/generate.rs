@@ -24,8 +24,12 @@ use crate::strings::{
 };
 use crate::swift::{render_l10n_swift, render_swift_tokens};
 use crate::theme_css::render_theme_css;
+use crate::tokens_dtcg::{render_tokens_dtcg, render_tokens_resolver};
 use crate::tokens_ts::{render_tokens_json, render_tokens_ts};
-use crate::{render_design_md, render_feedback_ts, render_rules_ts, render_screens_ts};
+use crate::{
+    render_design_md, render_feedback_ts, render_rules_ts, render_screens_schema,
+    render_screens_statechart, render_screens_ts,
+};
 use rust_core::screens::{platform_minimum, Platform, SCREENS};
 use rust_core::tokens::TokensJsonSnapshot;
 use rust_core::{screens_json_snapshot, tokens_json_snapshot};
@@ -60,6 +64,11 @@ pub fn generate_from(
     let kotlin_package = &paths.android_kotlin_package;
     let mut files = vec![
         file(core.join("tokens.json"), render_tokens_json(snapshot)),
+        file(core.join("tokens.dtcg.json"), render_tokens_dtcg(snapshot)),
+        file(
+            core.join("tokens.resolver.json"),
+            render_tokens_resolver(snapshot),
+        ),
         file(core.join("tokens.ts"), render_tokens_ts(snapshot)),
         file(core.join("rules.ts"), render_rules_ts()),
         file(core.join("flags.ts"), render_flags_ts()),
@@ -67,6 +76,11 @@ pub fn generate_from(
         file(
             core.join("screens.ts"),
             render_screens_ts(&screens_json_snapshot()),
+        ),
+        file(core.join("screens.schema.json"), render_screens_schema()),
+        file(
+            core.join("screens.statechart.json"),
+            render_screens_statechart(),
         ),
         file(
             core.join("strings.json"),

@@ -21,11 +21,13 @@ struct VotingHomeView: View {
     /// "Use my location", asked only on a tap and after the priming (spec 026).
     @State private var location = TranLocationPermission(gateway: TranPermissionLaunch.shared)
     /// "Notify me when I can vote", offered with a below-minimum verdict in a build with push
-    /// (spec 027, REQ-PSH-008).
+    /// (spec 027, REQ-PSH-008) while the remote `notify_me` flag is on (REQ-CFG-007).
     @State private var notify = TranNotifyPermission(gateway: TranPermissionLaunch.shared, push: TranPushLaunch.shared)
     /// Whether the verdict on screen is "not yet eligible" (the screen contract's `not_yet_eligible`).
     @State private var belowMinimum = false
     @Environment(TranFeedback.self) private var feedback
+    /// What the server has switched on (spec 029); the reminder reads its flag here.
+    @Environment(RemoteConfigStore.self) private var config
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var onSignOut: (() -> Void)? = nil
@@ -89,7 +91,7 @@ struct VotingHomeView: View {
                         }
                         .animation(TranMotion.animation(reduceMotion: reduceMotion), value: confirmation.caption)
 
-                        if belowMinimum, notify.isOffered {
+                        if notify.isShown(flags: config.flags, belowMinimum: belowMinimum) {
                             NotifyMeControl(notify: notify)
                         }
 

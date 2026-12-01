@@ -1,4 +1,4 @@
-// Verifies: REQ-VER-003 REQ-VER-004
+// Verifies: REQ-VER-003 REQ-VER-004 REQ-CFG-005
 package com.tran.voting.contract
 
 import com.tran.voting.BuildConfig
@@ -89,6 +89,8 @@ class ClientManifestTest {
         // The recovery probe asks the same question, once.
         "probeHealth" to listOf(Run("checkHealth") { api.probeHealth() }),
         "confirmEligibility" to listOf(Run("confirmEligibility") { api.confirmEligibility(20, "NP") }),
+        // The remote-config store's one request, with the bucket the fixture derives for the id (spec 029).
+        "fetchConfig" to listOf(Run("getConfig") { api.fetchConfig(bucket = 83, etag = null) }),
         "signIn" to listOf(Run("signIn") { sessions.signIn(TranUserRole.CITIZEN_VOTER) }),
         "currentUser" to listOf(
             Run("currentUser", signedIn) { sessions.currentUser() },

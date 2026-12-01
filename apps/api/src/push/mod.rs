@@ -97,7 +97,8 @@ impl Push {
                     let removed =
                         off_runtime(move || devices.remove_if_token(&installation, &token)).await;
                     delivery.removed += usize::from(removed == Ok(true));
-                    tracing::info!(platform, "push token dead; registration removed");
+                    let said = dead_token_log(removed);
+                    tracing::info!(platform, "{said}");
                 }
                 ProviderAnswer::RetryLater => delivery.retry_later += 1,
                 ProviderAnswer::Rejected => {
@@ -118,5 +119,39 @@ impl Push {
         id: &'a OpaqueId,
     ) -> impl std::future::Future<Output = Result<Delivery, StoreError>> + 'a {
         self.notify(user_id, &payload::ELIGIBILITY_REACHED, id)
+    }
+}
+
+/// What became of a registration whose token the provider called dead: the log line says what
+/// happened, never the token. One call site and no branch, so every test binary that compiles
+/// [`Push::notify`] covers it (docs/LEARNINGS.md, 2026-11-10).
+fn dead_token_log(removed: Result<bool, StoreError>) -> &'static str {
+    const SAID: [&str; 3] = [
+        "push token dead; registration already removed or renewed",
+        "push token dead; registration removed",
+        "push token dead; registration kept, the registry failed",
+    ];
+    SAID[removed.map_or(2, usize::from)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Verifies: REQ-PSH-007 — the log tells the truth about the removal.
+    #[test]
+    fn a_dead_token_logs_what_became_of_its_registration() {
+        assert_eq!(
+            dead_token_log(Ok(true)),
+            "push token dead; registration removed"
+        );
+        assert_eq!(
+            dead_token_log(Ok(false)),
+            "push token dead; registration already removed or renewed"
+        );
+        assert_eq!(
+            dead_token_log(Err(StoreError::Busy)),
+            "push token dead; registration kept, the registry failed"
+        );
     }
 }

@@ -22,6 +22,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.core.view.WindowCompat
+import com.tran.voting.api.MemoryConfigPreferences
+import com.tran.voting.api.RemoteConfigStore
+import com.tran.voting.api.SharedConfigPreferences
 import com.tran.voting.api.TranApiClient
 import com.tran.voting.api.TranRequestFailure
 import com.tran.voting.generated.TranBrandTokens
@@ -114,6 +117,8 @@ class MainActivity : ComponentActivity() {
         // stages push too, so a debug run never reaches FCM. Without either, push is unavailable.
         val push = pushGatewayFor(BuildConfig.DEBUG, intent?.getStringExtra(EXTRA_PERMISSION)) { SystemPushGateway(this) }
         val pushStore = PushPreferences(this)
+        // Spec 029: the stored answer at once, a fetch behind it; its thresholds report to the same standing.
+        val config = RemoteConfigStore(SharedConfigPreferences(this), api, installationId = { pushStore.installationId })
         setContent {
             NavigationCoordinator(
                 api = api,
@@ -124,6 +129,7 @@ class MainActivity : ComponentActivity() {
                 geocoder = geocoder,
                 push = push,
                 pushStore = pushStore,
+                config = config,
                 notificationOpens = notificationOpens,
                 // A tap on a notification goes through the director with the stored session (REQ-PSH-013).
                 storedSession = { restoredSession(vault) },
@@ -146,6 +152,7 @@ class MainActivity : ComponentActivity() {
  *
  * Verifies: REQ-NAV-001 REQ-NAV-002 REQ-NAV-003 REQ-NAV-004 REQ-NAV-005 REQ-ACC-004 REQ-ACC-006
  * Verifies: REQ-PSH-009 REQ-PSH-011 REQ-PSH-013 REQ-VER-009 REQ-VER-010
+ * Verifies: REQ-CFG-005 REQ-CFG-007 REQ-CFG-008
  */
 @Composable
 fun NavigationCoordinator(
@@ -166,6 +173,11 @@ fun NavigationCoordinator(
     // Push (spec 027). Unavailable unless the app passes FCM or a scenario stages it.
     push: PushGateway = remember { StagedPushGateway() },
     pushStore: PushStore = remember { InMemoryPushStore() },
+    // Remote configuration (spec 029). The app passes the one built on its preferences; tests and the
+    // screen contract pass one over a seeded record, or get compiled defaults on their API.
+    config: RemoteConfigStore = remember(api, pushStore) {
+        RemoteConfigStore(MemoryConfigPreferences(), api, installationId = { pushStore.installationId })
+    },
     notificationOpens: NotificationOpens = remember { NotificationOpens() },
     // Where a notification tap leads: the stored session, through the director. The app reads the
     // vault; without one, the session in memory is the stored one.
@@ -199,6 +211,15 @@ fun NavigationCoordinator(
                 launched = true
                 scope.launch { registration.sync(trigger) }
             }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    // The configuration is asked for at launch and on every return to the foreground; nothing waits
+    // for it (REQ-CFG-005).
+    DisposableEffect(lifecycle, config) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) scope.launch { config.refresh() }
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -355,7 +376,8 @@ fun NavigationCoordinator(
                           accountFailure = accountFailure,
                           permissions = permissions,
                           geocoder = geocoder,
-                          notifications = reminder,
+                          // Shipped dark behind a live kill switch (REQ-CFG-007).
+                          notifications = reminder.takeIf { config.flags.notifyMe },
                       )
                   }
                   TranAppDestination.AUDITOR_DASHBOARD -> {

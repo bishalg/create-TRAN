@@ -1,4 +1,4 @@
-// Verifies: REQ-VER-004 REQ-VER-009 REQ-VER-010
+// Verifies: REQ-VER-004 REQ-VER-009 REQ-VER-010 REQ-CFG-008
 package com.tran.voting.api
 
 import androidx.compose.runtime.getValue
@@ -10,6 +10,7 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import uniffi.tran_uniffi.TranClientPlatform
+import uniffi.tran_uniffi.TranClientStanding
 import uniffi.tran_uniffi.formatClient
 
 /** The API recommends a newer app version, naming it when it can (`X-Tran-Recommended-Version`). */
@@ -38,6 +39,22 @@ class ClientStanding {
         } else if (response.header(ApiContract.updateHeader) == ApiContract.updateRecommended) {
             val next = UpdateRecommendation(response.header(ApiContract.recommendedVersionHeader))
             if (next != recommendation) recommendation = next
+        }
+    }
+
+    /**
+     * The thresholds the config route carries (REQ-CFG-008), as Rust's `clientStanding` judged this
+     * version against them: the same outcome as a `426` or the header, so the app learns it is
+     * outdated before its first product call.
+     */
+    fun observe(standing: TranClientStanding, recommendedVersion: String?) {
+        when (standing) {
+            TranClientStanding.UPGRADE_REQUIRED -> upgradeRequired = true
+            TranClientStanding.UPDATE_RECOMMENDED -> {
+                val next = UpdateRecommendation(recommendedVersion)
+                if (next != recommendation) recommendation = next
+            }
+            TranClientStanding.SUPPORTED -> Unit
         }
     }
 

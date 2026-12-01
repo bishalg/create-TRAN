@@ -31,26 +31,63 @@ practised on in-memory stores. Rules: [spec 030](./specs/030-persistence-and-mig
 | Add a constraint       | Clean the data; add it only if old code obeys it  |                                               |
 | Change a type          | Treat as a rename                                 |                                               |
 
+A destructive migration carries one line, exactly `-- contract: after vX.Y.Z: <reason>`, naming the release that
+stopped using the old shape. A migration never contains `BEGIN`, `COMMIT`, `END`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`,
+`PRAGMA`, `VACUUM`, `ATTACH` or `DETACH`: the runner wraps each file in its own transaction with its version row, and a
+`COMMIT` inside the file would record the change without its version.
+
+**Shipped** means present at the last `v*` tag. Before the first tag, it means already on `origin/dev`: a pull request
+may change a migration it added, but not one its base branch has, and a push to `dev` is compared with the commit
+before the push. Only new, higher-numbered files are ever added to what is shipped.
+
+### Rebuilding a table
+
+SQLite cannot change a column's type or constraints in place. The rebuild is four statements in one migration file:
+
+```sql
+CREATE TABLE sessions_new (...);                     -- the new shape
+INSERT INTO sessions_new (...) SELECT ... FROM sessions;
+DROP TABLE sessions;
+ALTER TABLE sessions_new RENAME TO sessions;          -- then recreate its indexes
+```
+
+With foreign keys on, `DROP TABLE sessions` deletes every child row through `ON DELETE CASCADE` (every token: everyone
+is signed out). The runner therefore runs each migration with foreign keys off (set before its transaction, because
+`PRAGMA foreign_keys` does nothing inside one), runs `PRAGMA foreign_key_check` before it commits, and rolls the
+migration back whole if any row points at a missing parent. Foreign keys are on again afterwards, whatever happened.
+A rebuild drops something, so it needs the contract line too.
+
 ## Commands
 
 ```
 pnpm dev:api                         serve; migrates on start (MIGRATE_ON_START, on in development and test)
-cargo run -p api -- migrate          apply pending migrations and exit
+cargo run -p api -- migrate          apply pending migrations and exit (creates the database if there is none)
 cargo run -p api -- migrate --check  exit 1 if any are pending; changes nothing
 cargo run -p api -- prune            delete expired rows once and exit (the server also does it hourly)
-pnpm migrations:check                the expand/contract, immutability and "what is stored" rules
+pnpm migrations:check                expand/contract, runner-only statements, shipped files unchanged, "what is stored"
 pnpm schema:snapshot                 rewrite apps/api/schema.sql after adding a migration
 ```
 
 `DATABASE_URL` names the database: `sqlite:<path>` or `sqlite::memory:`. Unset, the API uses `data/api.sqlite3`
-under the working directory (the repository root for `pnpm dev:api`) and creates the folder; `data/` is ignored by
-git. To start again from an empty database, stop the API and delete `data/`. The e2e and smoke runs use
-`sqlite::memory:`, so every run starts empty and leaves nothing behind.
+under the working directory (the repository root for `pnpm dev:api`); `/data/` is ignored by git. To start again from
+an empty database, stop the API and delete `data/`. The e2e and smoke runs use `sqlite::memory:`, so every run starts
+empty and leaves nothing behind.
 
-A store failure (the database locked past `DB_POLICY.busy_timeout_ms`, or broken) answers
-`503 server.unavailable`, retryable, and logs one `request failed` event without SQL. Store calls run on tokio's
-blocking pool through `Sessions::blocking`, never on the request runtime; one connection per process is the single
-writer, and every write transaction takes SQLite's lock first (`BEGIN IMMEDIATE`), so another process waits for it.
+Only `api migrate`, and the server in `development` or `test`, create a missing database; `api migrate` says when it
+did, so a mistyped `DATABASE_URL` shows instead of silently starting from empty. `api migrate --check`, `api prune` and
+a server in any other environment refuse a missing database, naming `DATABASE_URL` but never its value;
+`api check-config` writes nothing and says `api migrate` will create it. On Unix a folder the API creates is `0700` and
+the file `0600` (SQLite gives its `-wal` and `-shm` files the same): it holds push tokens and token digests.
+
+A store failure (the database busy past `DB_POLICY.busy_timeout_ms`, or broken) answers `503 server.unavailable`,
+retryable, and logs one `request failed` event without SQL. Store calls run on tokio's blocking pool through
+`Sessions::blocking`, never on the request runtime. One connection per process is the single writer: calls take turns
+on it in the order they asked (`apps/api/src/db/gate.rs`), and every write transaction takes SQLite's lock first
+(`BEGIN IMMEDIATE`), so another process waits for it. Both waits together last at most `busy_timeout_ms`, counted from
+when the request asked; a call that runs out answers `503` before any of its work starts, so nothing commits behind
+a request that has given up (a refresh the client never saw would otherwise spend its token). The prune deletes in
+batches of `DB_POLICY.prune_batch_rows`, each its own short transaction, so a backlog after downtime never holds the
+connection for long.
 
 ## What is stored
 

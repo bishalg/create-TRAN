@@ -141,11 +141,13 @@ targets:
     platform: iOS
     # Tests/TranVotingDemoUITests/Resources/screens.json, the scenario catalogue `pnpm tokens:sync`
     # writes (ADR-0038), is bundled as a resource from this folder: Bundle(for:) loads it. The
-    # String Catalogs are compiled in too, so the interpreter resolves copy the way the app does.
+    # String Catalogs are compiled in too, so the interpreter resolves copy the way the app does,
+    # and the flag accessors, so a `flag` given names only a declared flag.
     sources:
       - Tests/TranVotingDemoUITests
       - Sources/TranVotingDemo/Generated/ScreenContract.swift
       - Sources/TranVotingDemo/Generated/BrandTokens.swift
+      - Sources/TranVotingDemo/Generated/Flags.swift
       - Sources/TranVotingDemo/Generated/Strings
     dependencies:
       - target: TranVotingDemo

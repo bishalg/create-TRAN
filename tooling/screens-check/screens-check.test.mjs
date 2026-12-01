@@ -1,4 +1,4 @@
-// Verifies: REQ-SCR-008
+// Verifies: REQ-SCR-008 REQ-SCR-010 REQ-SCR-012 REQ-SCR-013
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { after, describe, it } from 'node:test';
 import {
   CONTRACT_PATH,
+  CORE_AAM_ROLES,
   ROLES,
   STRINGS_PATH,
   checkManifest,
@@ -27,9 +28,12 @@ const NAMED = new Set(['field', 'button', 'segmented', 'progress', 'dialog']);
 /** A node exactly as the contract wants it on `platform`: its role, its name, a roomy frame. */
 function node(platform, element, locale = 'en') {
   const label = resolve(strings, element.label, locale);
+  const role =
+    (element.role && CORE_AAM_ROLES[element.role]?.[platform]?.[0]) ??
+    ROLES[platform][element.kind][0];
   return {
     id: element.id,
-    role: ROLES[platform][element.kind][0],
+    role,
     name: label,
     ...(NAMED.has(element.kind) ? {} : { value: 'some content' }),
     interactive: element.touch !== 'none',
@@ -113,6 +117,14 @@ describe('each failure class', () => {
       byId(s, 'age-field').role = 'staticText';
     });
     assert.deepEqual(differences(manifest), ['age-field role']);
+  });
+
+  it('validates roles via Core-AAM when role is declared', () => {
+    const manifest = staged('web', 'eligibility', (s) => {
+      const skip = byId(s, 'skip-link');
+      if (skip) skip.role = 'link';
+    });
+    assert.deepEqual(differences(manifest), []);
   });
 
   it('reports a name other than the resolved label, and content that does not name its label', () => {
@@ -275,5 +287,93 @@ describe('run', () => {
       lines.includes(`screens-check: web: ${manifest.snapshots.length} snapshots, 1 difference`)
     );
     assert.ok(lines.some((line) => line.startsWith('screens-check: ios: no manifest')));
+  });
+});
+
+describe('screens.schema.json (REQ-SCR-012)', () => {
+  const schemaPath = join(ROOT, 'packages/core-ts/src/generated/screens.schema.json');
+  const schema = JSON.parse(readFileSync(schemaPath, 'utf8'));
+  const rawCatalogue = JSON.parse(readFileSync(join(ROOT, CONTRACT_PATH), 'utf8'));
+
+  it('declares Draft 2020-12 schema and valid properties', () => {
+    assert.equal(schema.$schema, 'https://json-schema.org/draft/2020-12/schema');
+    assert.equal(schema.$id, 'https://create-tran.dev/schemas/screens.schema.json');
+    assert.deepEqual(schema.required, [
+      'scenario_bound_ms',
+      'platform_minimums',
+      'screens',
+      'unreached_states',
+    ]);
+  });
+
+  it('validates screens.json data against schema definitions', () => {
+    assert.equal(typeof rawCatalogue.scenario_bound_ms, 'number');
+    assert.ok(Array.isArray(rawCatalogue.platform_minimums));
+    assert.ok(Array.isArray(rawCatalogue.screens));
+    assert.ok(Array.isArray(rawCatalogue.unreached_states));
+
+    const roleEnum = new Set(
+      schema.properties.screens.items.properties.elements.items.properties.role.enum
+    );
+    const kindEnum = new Set(
+      schema.properties.screens.items.properties.elements.items.properties.kind.enum
+    );
+
+    for (const screen of rawCatalogue.screens) {
+      assert.ok(screen.id, 'screen has id');
+      assert.ok(screen.destination, 'screen has destination');
+      assert.ok(screen.intent, 'screen has intent');
+      assert.ok(Array.isArray(screen.elements), 'screen has elements array');
+      assert.ok(Array.isArray(screen.scenarios), 'screen has scenarios array');
+
+      for (const element of screen.elements) {
+        assert.ok(element.id, 'element has id');
+        assert.ok(kindEnum.has(element.kind), `element ${element.id} has valid kind ${element.kind}`);
+        assert.ok(roleEnum.has(element.role), `element ${element.id} has valid ARIA role ${element.role}`);
+        assert.ok(element.label, `element ${element.id} has label`);
+        assert.ok(['control', 'primary', 'none'].includes(element.touch));
+        assert.ok(['always', 'when'].includes(element.presence));
+        assert.ok(Array.isArray(element.platforms));
+      }
+
+      for (const scenario of screen.scenarios) {
+        assert.ok(scenario.name, 'scenario has name');
+        assert.ok(Array.isArray(scenario.verifies), 'scenario has verifies');
+        assert.ok(typeof scenario.within_ms === 'number', 'scenario has within_ms');
+        assert.ok(Array.isArray(scenario.platforms), 'scenario has platforms');
+        assert.ok(Array.isArray(scenario.given), 'scenario has given');
+        assert.ok(Array.isArray(scenario.when), 'scenario has when');
+        assert.ok(Array.isArray(scenario.then), 'scenario has then');
+      }
+    }
+  });
+});
+
+describe('screens.statechart.json (REQ-SCR-013)', () => {
+  const statechartPath = join(ROOT, 'packages/core-ts/src/generated/screens.statechart.json');
+  const statechart = JSON.parse(readFileSync(statechartPath, 'utf8'));
+
+  it('declares XState schema with initial state and states object', () => {
+    assert.equal(statechart.$schema, 'https://xstate.js.org/schema/v1.json');
+    assert.equal(statechart.id, 'tran-application');
+    assert.equal(statechart.initial, 'splash');
+    assert.ok(statechart.states && typeof statechart.states === 'object');
+  });
+
+  it('models top-level screens and sub-state transitions', () => {
+    const rawCatalogue = JSON.parse(readFileSync(join(ROOT, CONTRACT_PATH), 'utf8'));
+    for (const screen of rawCatalogue.screens) {
+      assert.ok(statechart.states[screen.id], `statechart models screen ${screen.id}`);
+    }
+
+    const eligibility = statechart.states.eligibility;
+    assert.equal(eligibility.initial, 'idle');
+    assert.ok(eligibility.states.idle.on.CHECK_VALID_ELIGIBLE);
+    assert.ok(eligibility.states.idle.on.SIGN_OUT);
+    assert.ok(eligibility.states.idle.on.DELETE_ACCOUNT);
+    assert.equal(
+      eligibility.states.sign_out_confirm.on.CONFIRM_SIGN_OUT.target,
+      '#tran-application.auth_welcome'
+    );
   });
 });

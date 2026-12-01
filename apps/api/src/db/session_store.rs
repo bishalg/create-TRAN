@@ -182,27 +182,34 @@ impl SessionStore for SqlSessionStore {
         })
     }
 
+    /// In batches of `prune_batch_rows`, each its own transaction (REQ-DB-009): expired access
+    /// digests, then expired refresh digests, then sessions with no refresh digest left. The token
+    /// tables are `WITHOUT ROWID`, so a batch is chosen by primary key.
     fn prune(&self, now: DateTime<Utc>) -> Result<SessionsPruned, StoreError> {
         let at = micros(now);
-        self.db.write(|transaction| {
-            let expired = |table: &str| {
-                transaction.execute(&format!("DELETE FROM {table} WHERE expires_at <= ?1"), [at])
-            };
-            expired("access_tokens").and_then(|access| {
-                expired("refresh_tokens").and_then(|refresh| {
-                    transaction
-                        .execute(
-                            "DELETE FROM sessions WHERE NOT EXISTS \
-                             (SELECT 1 FROM refresh_tokens r WHERE r.session_id = sessions.id)",
-                            [],
-                        )
-                        .map(|sessions| SessionsPruned {
-                            sessions,
-                            tokens: access + refresh,
-                        })
-                })
+        let expired = |table: &'static str| {
+            self.db.delete_in_batches(move |transaction, limit| {
+                transaction.execute(
+                    &format!(
+                        "DELETE FROM {table} WHERE digest IN \
+                         (SELECT digest FROM {table} WHERE expires_at <= ?1 LIMIT ?2)"
+                    ),
+                    (at, limit),
+                )
             })
-        })
+        };
+        let ended = || {
+            self.db.delete_in_batches(|transaction, limit| {
+                transaction.execute(
+                    "DELETE FROM sessions WHERE id IN (SELECT id FROM sessions s WHERE NOT EXISTS \
+                     (SELECT 1 FROM refresh_tokens r WHERE r.session_id = s.id) LIMIT ?1)",
+                    [limit],
+                )
+            })
+        };
+        expired("access_tokens")
+            .and_then(|access| expired("refresh_tokens").map(|refresh| access + refresh))
+            .and_then(|tokens| ended().map(|sessions| SessionsPruned { sessions, tokens }))
     }
 }
 

@@ -36,6 +36,7 @@ const TOOLS = [
   ['todos/todos.mjs', [], /todos: ok \(\d+ test\(s\) switched off/],
   ['release/release.mjs', ['check'], /release: every version agrees/],
   ['contract/contract.mjs', [], /contract: /],
+  ['migrations/migrations.mjs', [], /migrations: \d+ migration\(s\) expand-only/],
   // A fixed date: this checks the entry guard, and must not turn red the day a flag expires.
   ['flags/flags.mjs', ['--today', '2026-11-11'], /flags:check passed/],
 ];

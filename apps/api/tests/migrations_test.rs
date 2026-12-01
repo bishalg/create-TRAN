@@ -91,6 +91,22 @@ fn two_processes_migrating_at_once_apply_each_migration_once() {
 fn migrate_check_reports_pending_migrations_and_changes_nothing() {
     let file = TempDb::new();
     let config = file.config(&[]);
+    let missing = commands::migrate(&config, true).unwrap_err();
+    assert_eq!(
+        missing,
+        Failure {
+            exit_code: 2,
+            message: commands::NO_DATABASE.into()
+        }
+    );
+    assert!(
+        missing.message.contains("DATABASE_URL") && !missing.message.contains("tran-db-"),
+        "names the variable, not the value: {}",
+        missing.message
+    );
+    assert!(!file.path().exists(), "--check created no file");
+
+    file.open_with(&DB_POLICY);
     let pending = commands::migrate(&config, true).unwrap_err();
     assert_eq!(pending.exit_code, 1);
     assert_eq!(
@@ -123,6 +139,74 @@ fn migrate_check_reports_pending_migrations_and_changes_nothing() {
     );
 }
 
+// Verifies: REQ-DB-003 — only `api migrate` creates a database, and says so.
+#[test]
+fn migrate_creates_a_missing_database_and_says_so() {
+    let file = TempDb::new();
+    let config = file.config(&[]);
+    let made = commands::migrate(&config, false).unwrap();
+    assert_eq!(
+        made,
+        format!(
+            "created a new, empty database where DATABASE_URL points; {} migration(s) applied; \
+             the schema is current",
+            FILES.len()
+        )
+    );
+    assert!(!made.contains("tran-db-"), "{made}");
+    assert!(file.path().exists());
+}
+
+// Verifies: REQ-DB-003 REQ-DEP-003 — `api check-config` and `api prune` never create a database.
+#[tokio::test]
+async fn check_config_and_prune_create_no_database() {
+    let file = TempDb::new();
+    let config = file.config(&[]);
+    assert_eq!(
+        commands::check_config(&config),
+        Ok(
+            "configuration is valid for environment 'development'; no database yet where \
+             DATABASE_URL points, so `api migrate` will create one"
+                .into()
+        )
+    );
+    assert_eq!(
+        commands::prune(&config).await.unwrap_err().message,
+        commands::NO_DATABASE
+    );
+    assert!(!file.path().exists(), "nothing was created");
+
+    file.open();
+    assert_eq!(
+        commands::check_config(&config),
+        Ok("configuration is valid for environment 'development'".into())
+    );
+    let a_folder = AppConfig::from_lookup(|key| {
+        (key == "DATABASE_URL").then(|| format!("sqlite:{}", std::env::temp_dir().display()))
+    });
+    assert_eq!(
+        commands::check_config(&a_folder).unwrap_err().message,
+        "could not open the database: the database failed"
+    );
+}
+
+// Verifies: REQ-DB-003 — outside development and test the server never creates a database.
+#[tokio::test]
+async fn outside_development_the_server_refuses_a_missing_database() {
+    let file = TempDb::new();
+    let production = file.config(&[("APP_ENV", "production"), ("MIGRATE_ON_START", "true")]);
+    assert_eq!(
+        commands::database_for_serving(&production)
+            .unwrap_err()
+            .message,
+        commands::NO_DATABASE
+    );
+    assert!(!file.path().exists());
+    let development = file.config(&[]);
+    assert!(commands::database_for_serving(&development).is_ok());
+    assert!(file.path().exists(), "local development creates it");
+}
+
 /// What `run_server` says when it refuses to start.
 async fn refusal(config: AppConfig) -> String {
     let error = run_server(config).await.unwrap_err();
@@ -134,6 +218,7 @@ async fn refusal(config: AppConfig) -> String {
 #[tokio::test]
 async fn outside_development_the_server_refuses_pending_migrations() {
     let file = TempDb::new();
+    file.open_with(&DB_POLICY);
     let production = file.config(&[("APP_ENV", "production"), ("PORT", "0")]);
     let message = refusal(production).await;
     assert!(
@@ -182,11 +267,17 @@ async fn a_bad_database_setting_stops_start_up_naming_the_variable() {
         (key == "DATABASE_URL").then(|| "sqlite:/dev/null/api.sqlite3".to_string())
     });
     assert_eq!(
-        commands::open(&under_a_file).unwrap_err(),
+        commands::open(&under_a_file, true).unwrap_err(),
         Failure {
             exit_code: 2,
             message: "could not open the database: the database failed".into()
         }
+    );
+    assert_eq!(
+        commands::migrate(&under_a_file, false)
+            .unwrap_err()
+            .exit_code,
+        2
     );
     assert_eq!(
         commands::migrate(&under_a_file, true)

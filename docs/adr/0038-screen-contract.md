@@ -75,6 +75,12 @@ and one test, even when the pixels are not.
   answers. The web interpreter fulfils `/api/v1/**` with the `426` after launch; the native interpreters stage it
   through their debug API stub. The update screen it leads to shows `update-button` alone, so the checker counts it
   as a state of the screen it covered, like a dialog.
+- **One given was added for feature flags (spec 029, ADR-0048):** `flag`, a boolean flag of the catalogue switched
+  on or off (`Given the flag "notify_me" is "on"`; in `screens.json`
+  `{ "verb": "flag", "flag": "notify_me", "value": "on" }`). It is native only, like the one control a flag guards
+  today: each interpreter seeds the app's remote config store with the stored answer a fetch would leave, through
+  the same constructor the app uses, so the app reads it at launch; no test-only branch exists in the app. Without
+  the given, every flag is its compiled default, which for a new feature is off (ship dark).
 - **Platform-owned controls are an allowlist in the checker,** each with its reason: today only the iOS keyboard and
   a navigation bar back button.
 

@@ -59,6 +59,7 @@ data class ScreenCatalogue(val screens: List<ContractScreen>) {
             verb = json.getString("verb"),
             value = json.text("value"),
             permission = json.text("permission"),
+            flag = json.text("flag"),
             id = json.text("id"),
             text = json.text("text"),
             option = json.text("option"),
@@ -87,6 +88,8 @@ data class ContractStep(
     val value: String?,
     // The `permission` given's catalogue id (`location_approximate`); `value` is its status.
     val permission: String?,
+    // The `flag` given's id (`notify_me`); `value` is `on` or `off`.
+    val flag: String? = null,
     val id: String?,
     val text: String?,
     val option: String?,
@@ -95,7 +98,7 @@ data class ContractStep(
     val n: Int?,
 ) {
     /** How a failure names the step: the verb and its operands, as the Gherkin quotes them. */
-    val title: String get() = listOfNotNull(verb, permission, id, text, option, key, value, n?.toString()).joinToString(" ")
+    val title: String get() = listOfNotNull(verb, permission, flag, id, text, option, key, value, n?.toString()).joinToString(" ")
 }
 
 /**
